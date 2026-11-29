@@ -115,7 +115,9 @@ const db = new pg.Client({
   ssl: { rejectUnauthorized: false },
 });
 await db.connect();
-await db.query("set default_transaction_read_only = on");
+// Read-only per transaction, never via session SET: through the transaction pooler a session
+// SET leaks into other connections and puts the backend in read-only (learning.md, 2026-10-12).
+await db.query("begin read only");
 
 const { rows } = await db.query(
   `select i.id, e.name as obra, i.supplier_name, i.invoice_number,
@@ -138,6 +140,7 @@ const { rows } = await db.query(
     order by e.name, i.invoice_date nulls last, i.invoice_number, i.id`,
   [skipped],
 );
+await db.query("commit");
 await db.end();
 
 // ── descarga ─────────────────────────────────────────────────

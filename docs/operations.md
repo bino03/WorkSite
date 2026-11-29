@@ -463,7 +463,8 @@ O que entra e como fica arrumado:
   por enviar que não têm documento nenhum (`document_status` `MISSING`/`TO_REQUEST`): não há o que
   descarregar, mas continuam a faltar à contabilidade.
 
-Só lê — sessão da base de dados em read-only, Storage só com GET. **Não marca nada como
+Só lê — a leitura corre numa transação `begin read only` … `commit` (nunca um `SET` de sessão,
+que vaza pelo pooler: [[../notes/learning]] → 2026-10-12), Storage só com GET. **Não marca nada como
 enviado**: isso continua a fazer-se na app, depois de a entrega ter mesmo acontecido. Correr outra
 vez para a mesma pasta substitui os ficheiros mas não apaga os de faturas entretanto enviadas;
 usar uma pasta nova por entrega.
