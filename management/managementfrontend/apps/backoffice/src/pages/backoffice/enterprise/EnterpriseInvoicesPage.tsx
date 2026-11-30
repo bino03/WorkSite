@@ -8,7 +8,6 @@ import {
   batchAllocateInvoices,
   deallocateInvoice,
   deleteInvoice,
-  getOutstandingInvoicesSummary,
   getInvoiceTotalsSummary,
   listInvoices,
   getInvoice,
@@ -33,11 +32,11 @@ import TransferInvoiceDrawer from "@/components/invoices/TransferInvoiceDrawer";
 import IncidentDrawer from "@/components/invoices/IncidentDrawer";
 import { toIncidentInvoiceRef } from "@/components/invoices/toIncidentInvoiceRef";
 import AggregatePaymentDrawer from "@/components/invoices/AggregatePaymentDrawer";
+import ReceiptDrawer from "@/components/invoices/ReceiptDrawer";
 import { InvoiceNoteModal } from "@/components/invoices/InvoiceNoteModal";
 import { useQuickMarkPaid } from "@/hooks/useQuickMarkPaid";
 import { canApproveForPayment, useInvoicePaymentApproval } from "@/hooks/useInvoicePaymentApproval";
 import { BudgetItemPickerModal } from "@/components/invoices/BudgetItemPickerModal";
-import { OutstandingTotalBadge } from "@/components/invoices/OutstandingTotalBadge";
 import { InvoiceTotalsBadge } from "@/components/invoices/InvoiceTotalsBadge";
 import { InvoiceFiltersModal } from "@/components/invoices/InvoiceFiltersModal";
 import { clearedInvoiceFilters, countActiveInvoiceFilters } from "@/components/invoices/invoiceFilters";
@@ -47,7 +46,6 @@ import InvoicePreviewModal from "@/components/construction/InvoicePreviewModal";
 import type { BudgetLot } from "@/types/budget";
 import type {
   ConstructionInvoice,
-  OutstandingInvoicesSummary,
   InvoiceFilters,
   InvoiceTotalsSummary,
 } from "@/types/invoice";
@@ -64,15 +62,14 @@ const VIEWS = [
 
 type ViewKey = (typeof VIEWS)[number]["key"];
 
-/** O "Falta pagar X" faz sentido sempre que a lista é só de faturas por liquidar. */
-const wantsOutstandingTotal = (f: InvoiceFilters) =>
-  f.outstanding === true || f.paymentStatus === "UNPAID" || f.paymentStatus === "PARTIAL";
-
 /**
- * Total, pago e a pagar do fornecedor — só com um fornecedor filtrado. Substitui
- * o "Falta pagar", que seria o mesmo número que o "A pagar" deste resumo.
+ * Lista só de faturas por liquidar: o "Pago" do resumo seria 0 (ou só o das parciais) e sai.
+ * O resumo Total · Pago · A pagar aparece sempre, com ou sem filtros (pedido de 2026-11-27;
+ * até aí só com um fornecedor filtrado, e o "Por liquidar" tinha um "Falta pagar" à parte,
+ * que era o mesmo número que o "A pagar").
  */
-const wantsSupplierTotals = (f: InvoiceFilters) => !!f.supplierNif;
+const wantsOutstandingOnly = (f: InvoiceFilters) =>
+  f.outstanding === true || f.paymentStatus === "UNPAID" || f.paymentStatus === "PARTIAL";
 
 const initialFilters: InvoiceFilters = {
   ...EMPTY_INVOICE_FILTERS,
@@ -93,7 +90,9 @@ const EnterpriseInvoicesPage: FC = () => {
   // O lote de onde se veio (o botão "Faturas" da página do orçamento passa-o).
   // Lê-se **só à entrada**: mudar o dropdown não reescreve a URL, ao contrário da
   // página do orçamento, onde `?lote=` é o estado da aba aberta.
-  const [searchParams] = useSearchParams();
+  // O `?fornecedor=<NIF>` é diferente: lê-se e escreve-se (efeito mais abaixo), para
+  // recarregar, voltar a esta página e partilhar o link manterem o fornecedor filtrado.
+  const [searchParams, setSearchParams] = useSearchParams();
   const { canManageWorks } = useAuth();
   const confirm = useConfirm();
 
@@ -106,6 +105,7 @@ const EnterpriseInvoicesPage: FC = () => {
     ...initialFilters,
     // `?lote=` aceita um ou vários, separados por vírgula.
     budgetIds: (searchParams.get("lote") ?? "").split(",").filter(Boolean),
+    supplierNif: searchParams.get("fornecedor") || null,
   }));
   const [view, setView] = useState<ViewKey>("all");
   /** `null` = ordem por omissão do backend (data da fatura, mais recente primeiro; sem data no fim). */
@@ -130,6 +130,7 @@ const EnterpriseInvoicesPage: FC = () => {
   const [documentsOpen, setDocumentsOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [aggregatePayOpen, setAggregatePayOpen] = useState(false);
+  const [receiptOpen, setReceiptOpen] = useState(false);
   const [payInvoice, setPayInvoice] = useState<ConstructionInvoice | null>(null);
   const [noteInvoice, setNoteInvoice] = useState<ConstructionInvoice | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -148,8 +149,6 @@ const EnterpriseInvoicesPage: FC = () => {
   const [allocatingEnterpriseId, setAllocatingEnterpriseId] = useState<string | null>(null);
   const [allocatingLotId, setAllocatingLotId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  /** O que falta pagar no filtro "Por liquidar" — só se pede quando o filtro está ligado. */
-  const [outstandingSummary, setOutstandingSummary] = useState<OutstandingInvoicesSummary | null>(null);
   const [totalsSummary, setTotalsSummary] = useState<InvoiceTotalsSummary | null>(null);
 
   const fetch = useCallback(
@@ -160,23 +159,17 @@ const EnterpriseInvoicesPage: FC = () => {
       if (!enterpriseId) return;
       setLoading(true);
       try {
-        // A soma é sobre a lista inteira, por isso vem à parte da página; sem
-        // o filtro ligado não se pede nem se mostra.
-        const supplierTotals = wantsSupplierTotals(next);
-        const [page, summary, totals] = await Promise.all([
+        // A soma é sobre a lista inteira (com os mesmos filtros), por isso vem à parte da página.
+        const [page, totals] = await Promise.all([
           listInvoices(
             enterpriseId,
             next,
             sort ? { field: sort.field, order: sort.order === "ascend" ? "asc" : "desc" } : undefined
           ),
-          !supplierTotals && wantsOutstandingTotal(next)
-            ? getOutstandingInvoicesSummary(enterpriseId, next)
-            : Promise.resolve(null),
-          supplierTotals ? getInvoiceTotalsSummary(enterpriseId, next) : Promise.resolve(null),
+          getInvoiceTotalsSummary(enterpriseId, next),
         ]);
         setInvoices(page.content);
         setTotalElements(page.totalElements);
-        setOutstandingSummary(summary);
         setTotalsSummary(totals);
       } catch (error) {
         ErrorHandler.handle(error);
@@ -208,6 +201,33 @@ const EnterpriseInvoicesPage: FC = () => {
     window.addEventListener(SUPPLIERS_CHANGED_EVENT, reload);
     return () => window.removeEventListener(SUPPLIERS_CHANGED_EVENT, reload);
   }, [fetch, filters, sort]);
+
+  // O fornecedor filtrado vive no URL, venha de onde vier a mudança (modal, "Limpar
+  // filtros", clique na linha). `replace`: o "voltar" sai da página, não desfaz filtros.
+  useEffect(() => {
+    const nif = filters.supplierNif ?? "";
+    if ((searchParams.get("fornecedor") ?? "") === nif) return;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (nif) next.set("fornecedor", nif);
+        else next.delete("fornecedor");
+        return next;
+      },
+      { replace: true }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters.supplierNif]);
+
+  /** Clicar no fornecedor de uma linha junta-o aos filtros; no já filtrado, tira-o. */
+  const handleSupplierClick = (nif: string) => {
+    if (filters.supplierNif === nif) {
+      applyFilters({ supplierNif: null, supplierName: null });
+      return;
+    }
+    const name = invoices.find((invoice) => invoice.supplierNif === nif)?.supplierName ?? null;
+    applyFilters({ supplierNif: nif, supplierName: name });
+  };
 
   /** Qualquer mudança de filtro volta à primeira página — senão fica-se num vazio. */
   const applyFilters = (changes: Partial<InvoiceFilters>) => {
@@ -258,8 +278,6 @@ const EnterpriseInvoicesPage: FC = () => {
   };
 
   const activeFilterCount = countActiveInvoiceFilters(filters);
-  const showSupplierTotals = wantsSupplierTotals(filters);
-  const showOutstandingTotal = !showSupplierTotals && wantsOutstandingTotal(filters);
 
   const reload = () => {
     setSelectedIds([]);
@@ -471,6 +489,8 @@ const EnterpriseInvoicesPage: FC = () => {
     (i) => i.documentType !== "CREDIT_NOTE" && i.netAmount != null && i.paidAmount < i.netAmount
   );
   const sendableSelected = selectedInvoices.filter((i) => !i.sentToAccountant);
+  /** O recibo aceita pagas, mas não notas de crédito (RECEIPT_005). */
+  const receiptSelected = selectedInvoices.filter((i) => i.documentType !== "CREDIT_NOTE");
   const approvableSelected = selectedInvoices.filter(canApproveForPayment);
 
   return (
@@ -598,10 +618,11 @@ const EnterpriseInvoicesPage: FC = () => {
             Limpar filtros
           </Button>
         )}
-        {showOutstandingTotal && <OutstandingTotalBadge summary={outstandingSummary} />}
-        {showSupplierTotals && (
-          <InvoiceTotalsBadge summary={totalsSummary} hidePaid={wantsOutstandingTotal(filters)} />
-        )}
+        <InvoiceTotalsBadge
+          summary={totalsSummary}
+          hidePaid={wantsOutstandingOnly(filters)}
+          hideOutstanding={filters.paymentStatus === "PAID"}
+        />
 
         {allocatableSelected.length > 0 && (
           <Button type="primary" onClick={() => setAllocating(allocatableSelected)}>
@@ -622,6 +643,9 @@ const EnterpriseInvoicesPage: FC = () => {
           <Button onClick={() => setAggregatePayOpen(true)}>
             Registar pagamento de {payableSelected.length}
           </Button>
+        )}
+        {receiptSelected.length > 0 && canManageWorks() && (
+          <Button onClick={() => setReceiptOpen(true)}>Adicionar recibo</Button>
         )}
         {sendableSelected.length > 0 && canManageWorks() && (
           <Button onClick={handleBulkSendToAccountant}>
@@ -685,6 +709,8 @@ const EnterpriseInvoicesPage: FC = () => {
         sortField={sort?.field ?? null}
         sortOrder={sort?.order ?? null}
         onSortChange={handleSortChange}
+        onSupplierClick={handleSupplierClick}
+        activeSupplierNif={filters.supplierNif}
       />
 
       {enterpriseId && (
@@ -777,6 +803,13 @@ const EnterpriseInvoicesPage: FC = () => {
               setAggregatePayOpen(false);
               setPayInvoice(null);
             }}
+            onDone={reload}
+          />
+
+          <ReceiptDrawer
+            open={receiptOpen}
+            initialInvoices={receiptSelected}
+            onClose={() => setReceiptOpen(false)}
             onDone={reload}
           />
 
