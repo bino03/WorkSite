@@ -368,11 +368,10 @@ deixa os perfis a apontar para utilizadores que podem não existir — ver "Repo
 
 ### Base de dados — `pg_dump`
 
-> ⚠️ **`pg_dump` por testar nesta máquina.** O PostgreSQL 17 já está instalado
-> (`C:\Program Files\PostgreSQL\17\bin`, fora do `PATH`), e o `psql` dali liga à BD real pelo
-> session pooler `5432` com o `DB_USER`/`DB_PASS` do `.env` (usado a 2026-11-10 para a auditoria
-> de NIFs). O comando abaixo é o padrão para Supabase; confirmar na primeira execução real e
-> apagar este aviso.
+> **Testado a 2026-11-30** (antes do deploy dos recibos). O `pg_dump` 17 está em
+> `C:\Program Files\PostgreSQL\17\bin` (fora do `PATH`) e liga pelo session pooler `5432` com o
+> `DB_USER`/`DB_PASS` do `.env`; o comando abaixo funciona tal como está. Deu ~600 KB de dados +
+> ~30 KB do `auth`, 39 tabelas no `pg_restore --list`.
 
 Ligar pelo **session pooler (porta `5432`)** ou pela ligação direta — nunca pelo pooler em modo
 transaction (`6543`) que o backend usa: o `pg_dump` precisa de uma sessão estável e de prepared
@@ -384,7 +383,7 @@ mkdir -p backups/db
 
 pg_dump "postgresql://postgres.<project-ref>:<DB_PASS>@<pooler-host>:5432/postgres?sslmode=require" \
   --format=custom --no-owner --no-privileges \
-  --schema=worksite --schema=settings --schema=tasks \
+  --schema=worksite --schema=settings --schema=tasks --schema=attendance \
   --file="backups/db/worksite-$(date +%F).dump"
 
 # Utilizadores de autenticação, à parte (só dados — o schema é do Supabase)
