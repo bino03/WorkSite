@@ -18,8 +18,9 @@ import EditEnterpriseLocationCard from "@/components/enterprise/edit/EditEnterpr
 import EditEnterpriseGalleryCard from "@/components/enterprise/edit/EditEnterpriseGalleryCard";
 import AuthenticatedImage from "@/components/image/AuthenticatedImage";
 import BlueprintCard from "@/components/common/BlueprintCard";
-import { ClockQrCard } from "@/components/attendance/clock/ClockQrCard";
+import { ClockSettingsCard } from "@/components/attendance/clock/ClockSettingsCard";
 import { useAuth } from "@/hooks/useAuth";
+import { loadGoogleMaps } from "@/utils/googleMaps";
 
 /* ========= CONSTANTES ========= */
 
@@ -56,12 +57,13 @@ const STATUS_CLASS: Record<string, string> = {
 
 const VIEW_STEPS = ["Visão Geral", "Datas e Áreas", "Financeiro", "Localização", "Multimédia", "Auditoria"];
 /**
- * Só ADMIN (`/attendance/clock/codes` é ADMIN). No fim de propósito: o QR define-se uma
+ * Só ADMIN (`/attendance/clock/settings` e `/codes` são ADMIN). Os métodos de picagem
+ * (QR, localização e o raio) e o QR da obra. No fim de propósito: define-se uma
  * vez e raramente se mexe, não precisa de estar à mão. Não usa o "Editar" do cabeçalho —
  * o cartão tem as suas próprias ações.
  */
-const CLOCK_QR_STEP = "QR de picagem";
-const CLOCK_QR_INDEX = VIEW_STEPS.length;
+const CLOCK_STEP = "Picagem";
+const CLOCK_STEP_INDEX = VIEW_STEPS.length;
 
 /* ========= HELPERS ========= */
 
@@ -102,28 +104,6 @@ const resolveMediaUrl = (m: MediaResponseDTO & { url?: string | null }): string 
   }
   return "/src/assets/images/property/default.jpg";
 };
-
-function loadGoogleMapsScript(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if ((window as any).google?.maps) { resolve(); return; }
-    const existing = document.querySelector('script[data-google-maps="true"]');
-    if (existing) {
-      const prev = (window as any).__initMapView;
-      (window as any).__initMapView = () => { if (prev) prev(); resolve(); };
-      return;
-    }
-    const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
-    if (!apiKey) { reject(new Error("VITE_GOOGLE_MAPS_API_KEY não configurada")); return; }
-    (window as any).__initMapView = () => resolve();
-    const script = document.createElement("script");
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&callback=__initMapView`;
-    script.async = true;
-    script.defer = true;
-    script.setAttribute("data-google-maps", "true");
-    script.onerror = () => reject(new Error("Erro ao carregar Google Maps API"));
-    document.head.appendChild(script);
-  });
-}
 
 /* ========= CARDS DE VISUALIZAÇÃO (blueprint: kicker + 2-col label/value grid) ========= */
 
@@ -191,7 +171,7 @@ const LocationCard: React.FC<{ location?: LocationResponseDTO | null }> = ({ loc
 
   useEffect(() => {
     if (!showMap || !hasCoords) return;
-    loadGoogleMapsScript().then(() => setMapsLoaded(true)).catch((err) => setMapError(err.message));
+    loadGoogleMaps().then(() => setMapsLoaded(true)).catch((err) => setMapError(err.message));
   }, [showMap, hasCoords]);
 
   useEffect(() => {
@@ -330,7 +310,7 @@ const EnterpriseViewDrawer: React.FC<EnterpriseViewDrawerProps> = ({
 }) => {
   const navigate = useNavigate();
   const { isAdmin } = useAuth();
-  const steps = isAdmin() ? [...VIEW_STEPS, CLOCK_QR_STEP] : VIEW_STEPS;
+  const steps = isAdmin() ? [...VIEW_STEPS, CLOCK_STEP] : VIEW_STEPS;
   const [data, setData] = useState<EnterpriseFullResponseDTO | null>(null);
   const [loading, setLoading] = useState(false);
   const [current, setCurrent] = useState(0);
@@ -442,7 +422,16 @@ const EnterpriseViewDrawer: React.FC<EnterpriseViewDrawerProps> = ({
                   {current === 3 && <LocationCard location={data.location} />}
                   {current === 4 && <MediaCard data={data} />}
                   {current === 5 && <AuditCard data={data} />}
-                  {current === CLOCK_QR_INDEX && enterpriseId && <ClockQrCard enterpriseId={enterpriseId} />}
+                  {current === CLOCK_STEP_INDEX && enterpriseId && (
+                    <ClockSettingsCard
+                      enterpriseId={enterpriseId}
+                      center={
+                        data.location?.latitude != null && data.location?.longitude != null
+                          ? { lat: data.location.latitude, lng: data.location.longitude }
+                          : null
+                      }
+                    />
+                  )}
                 </>
               )}
             </div>

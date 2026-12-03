@@ -503,6 +503,12 @@ public enum ErrorCode {
     CLOCK_TOO_SOON("ATT_024", "Acabou de picar há menos de um minuto"),
     CLOCK_CODE_NOT_CREATED("ATT_025", "Esta obra ainda não tem QR de picagem"),
     CLOCK_CODE_RETIRED("ATT_026", "Este QR foi substituído — use o que está afixado na obra"),
+    CLOCK_GPS_OUT_OF_RANGE("ATT_027", "Está fora do raio da obra — aproxime-se ou use o QR"),
+    CLOCK_GPS_INACCURATE("ATT_028", "A localização do telemóvel está imprecisa — tente ao ar livre ou use o QR"),
+    CLOCK_GPS_DISABLED("ATT_029", "Esta obra não aceita picagem por localização"),
+    CLOCK_QR_DISABLED("ATT_030", "Esta obra não aceita picagem por QR — use a localização"),
+    CLOCK_GPS_NO_COORDINATES("ATT_031", "A obra não tem coordenadas — defina a localização no mapa primeiro"),
+    CLOCK_NO_METHOD("ATT_032", "A obra tem de aceitar pelo menos um método de picagem"),
 
     // ========================================================================
     // ASSIDUIDADE — feriados e ausências (ABS_xxx)

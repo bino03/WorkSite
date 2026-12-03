@@ -1489,7 +1489,7 @@ lista do ano, "Pedir férias", "Anular" num pedido pendente) e separador Horas (
 Outras ausências (baixa, faltas) e aprovar continuam a ser do admin (`/attendance/absences`). Aprovar ou
 recusar avisa o funcionário (`absence_decided`), a não ser que tenha sido ele a decidir.
 
-## Picar pelo QR da obra (`ClockController`, `/attendance/clock`)
+## Picar: QR e localização (`ClockController`, `/attendance/clock`)
 
 A fase 5 da assiduidade (`V49`, 2026-11-20): o funcionário lê com a câmara do telemóvel o QR colado
 na obra, entra com a **sua** conta (`EMPLOYEE`) e confirma com um toque. O QR leva
@@ -1501,9 +1501,14 @@ na obra, entra com a **sua** conta (`EMPLOYEE`) e confirma com um toque. O QR le
 | GET | `/attendance/clock/preview?code=` | `ADMIN`, `EMPLOYEE` — `{ enterpriseId, enterpriseName, nextDirection, today[] }` |
 | POST | `/attendance/clock` | `ADMIN`, `EMPLOYEE` — `{ code, direction }` → `201` com a picagem (`source = QR`, `registeredByName` null = o próprio) |
 | GET | `/attendance/clock/me/today` | `ADMIN`, `EMPLOYEE` — as minhas picagens de hoje |
+| GET | `/attendance/clock/options` | `ADMIN`, `EMPLOYEE` — `{ gpsAvailable }`: há pelo menos uma obra aberta com GPS ligado e coordenadas (o `/picar` só mostra o botão "Picar por localização" com isto) |
+| POST | `/attendance/clock/gps/preview` | `ADMIN`, `EMPLOYEE` — `{ latitude, longitude, accuracyM }` → `{ candidates[{ enterpriseId, enterpriseName, distanceM, radiusM }], nearest{ enterpriseName, distanceM, radiusM } | null, inaccurate, nextDirection, today[] }`. **Estar fora não é erro**: lista vazia. `nearest` só sem candidatas, e nunca com as coordenadas da obra. `POST` para a posição não ir num URL |
+| POST | `/attendance/clock/gps` | `ADMIN`, `EMPLOYEE` — `{ enterpriseId, latitude, longitude, accuracyM, direction }` → `201` com a picagem (`source = GPS`, evidência `gps*` preenchida). Recalcula tudo, não confia no preview |
 | GET | `/attendance/clock/codes/{enterpriseId}` | `ADMIN` — `{ enterpriseId, enterpriseName, url, generatedAt }`, ou **`204`** se a obra ainda não tem QR. **Ler não cria**. `generatedAt` é a data do QR atual, que muda a cada "Gerar novo QR" (`V50`) |
 | GET | `/attendance/clock/codes/{enterpriseId}/qr.png` | `ADMIN` — PNG 800×800, correção H, `Cache-Control: no-store`; `ATT_025` se não há QR |
 | POST | `/attendance/clock/codes/{enterpriseId}` | `ADMIN` — **cria** o QR da obra ou **substitui** o atual (o antigo deixa de picar logo) |
+| GET | `/attendance/clock/settings/{enterpriseId}` | `ADMIN` — `{ enterpriseId, qrEnabled, gpsEnabled, gpsRadiusM, hasCoordinates }`. Sem configuração devolve os valores por omissão (`true`, `false`, `100`): **ler não cria** (`V57`) |
+| PUT | `/attendance/clock/settings/{enterpriseId}` | `ADMIN` — `{ qrEnabled, gpsEnabled, gpsRadiusM }`, cria ou atualiza. `ATT_032` com os dois desligados; `ATT_031` a ligar o GPS sem coordenadas na obra; raio fora de 25-1000 → `fieldErrors`. Fica no `activity_log` como edição da obra ("Métodos de picagem") |
 
 - **Sempre sobre o próprio**: o perfil vem da sessão, nenhuma rota recebe um id de perfil. Não há
   IDOR possível.
@@ -1512,9 +1517,19 @@ na obra, entra com a **sua** conta (`EMPLOYEE`) e confirma com um toque. O QR le
   (duplo toque, página antiga) → `ATT_023`, e nada é gravado.
 - **O instante é o do servidor**, truncado ao segundo, e nunca o do telemóvel.
 - As regras do registo pelo admin aplicam-se igual: admissão (`ATT_014`) e sequência (`ATT_011`).
-  A revisão `CREATE` fica com o próprio como autor e razão "QR da obra".
+  A revisão `CREATE` fica com o próprio como autor e razão "QR da obra" ou "Localização".
 - **`url` depende de `APP_FRONTEND_URL`**: um QR gerado pelo backend local aponta para
   `localhost`, e o modal avisa. Os QR imprimem-se a partir da app online.
+
+**Por localização** (`V57`, 2026-12-03, [[../notes/roadmap/picagem-por-localizacao]]): cada obra liga
+QR e/ou localização em `/settings` (os dois podem estar ligados). O centro do raio é a localização da
+obra. A regra é **estrita**: conta só se `distância ≤ raio` **e** `precisão ≤ raio` (com ±150 m num raio
+de 100 m não se sabe se está dentro). O `POST /gps` revalida por esta ordem: obra aberta (`ATT_021`),
+GPS ligado e com coordenadas (`ATT_029`), ficha (`ATT_022`), precisão (`ATT_028`), distância
+(`ATT_027`), depois direção (`ATT_023`) e intervalo (`ATT_024`) como no QR. A distância é haversine
+(`util/GeoDistance`), arredondada ao metro. O `TimeEntryResponseDTO` leva `gpsLatitude`,
+`gpsLongitude`, `gpsAccuracyM` e `gpsDistanceM` (null fora do GPS). O que se guarda e quem o vê:
+[[security]] → "Localização dos trabalhadores".
 
 | Código | Quando |
 |---|---|
@@ -1525,6 +1540,12 @@ na obra, entra com a **sua** conta (`EMPLOYEE`) e confirma com um toque. O QR le
 | `ATT_023` | A direção enviada já não é a próxima |
 | `ATT_024` | Menos de 1 minuto desde a última picagem (`ClockService.MIN_GAP`) |
 | `ATT_025` | Pedir o PNG de uma obra que ainda não tem QR |
+| `ATT_027` | `POST /gps` a mais do que o raio da obra |
+| `ATT_028` | `POST /gps` com precisão pior do que o raio |
+| `ATT_029` | `POST /gps` numa obra sem GPS ligado ou sem coordenadas (a mesma mensagem: para o trabalhador é igual) |
+| `ATT_030` | O QR da obra está **desligado** (`enterprise_clock_settings.qr_enabled = false`) — no `preview` e no `POST`. O código mantém-se, para quando se voltar a ligar |
+| `ATT_031` | `PUT /settings` com `gpsEnabled` numa obra sem latitude/longitude |
+| `ATT_032` | `PUT /settings` com os dois métodos desligados |
 
 Há **duas formas de chegar à picagem**, que dão no mesmo: (1) ler o QR com a app da câmara do telemóvel, que abre `/picar?c=…` sem abrir a app primeiro; (2) o botão **"Picar ponto"** no ecrã inicial de um `EMPLOYEE`, que abre `/picar?ler=1` e lê o QR com a câmara dentro da app (`QrScanner`, `jsqr` — o `BarcodeDetector` não existe no Safari do iPhone; a câmara só abre em HTTPS). Depois de picar, "Ler o QR de outra obra" serve a troca de obra ao almoço.
 

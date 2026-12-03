@@ -21,6 +21,7 @@ import com.management.managementapi.exeption.ResourceNotFoundException;
 import com.management.managementapi.mapper.attendance.TimeEntryMapper;
 import com.management.managementapi.model.Profile;
 import com.management.managementapi.model.attendance.Employment;
+import com.management.managementapi.model.attendance.GpsEvidence;
 import com.management.managementapi.model.attendance.TimeEntry;
 import com.management.managementapi.model.attendance.TimeEntryRevision;
 import com.management.managementapi.model.enums.TimeDirection;
@@ -134,12 +135,21 @@ public class TimeEntryService {
     }
 
     /**
-     * A picagem feita pelo próprio, a ler o QR da obra (fase 5). As mesmas regras que
-     * a do admin — admissão e sequência — mas {@code registered_by} fica null, que é
-     * como o modelo diz "foi o próprio", e {@code source = QR}.
+     * A picagem feita pelo próprio — a ler o QR da obra (fase 5) ou pela localização
+     * (V57). As mesmas regras que a do admin — admissão e sequência — mas
+     * {@code registered_by} fica null, que é como o modelo diz "foi o próprio".
+     * {@code reason} é o que a revisão {@code CREATE} regista ("QR da obra", "Localização").
+     *
+     * <p>A evidência vem com o GPS e só com ele: a BD só garante "todas ou nenhuma", e
+     * "só no GPS" fica aqui.
      */
     public TimeEntry registerByClock(Profile profile, Enterprise enterprise, TimeDirection direction,
-                                     OffsetDateTime happenedAt) {
+                                     OffsetDateTime happenedAt, TimeEntrySource source, String reason,
+                                     GpsEvidence evidence) {
+        if (source == TimeEntrySource.MANUAL || (source == TimeEntrySource.GPS) != (evidence != null)) {
+            throw new IllegalArgumentException("Picagem do próprio com source " + source
+                    + (evidence == null ? " sem" : " com") + " evidência GPS");
+        }
         validateNotBeforeHire(profile.getId(), happenedAt);
         validateSequence(profile.getId(), happenedAt, direction, null);
 
@@ -148,12 +158,16 @@ public class TimeEntryService {
         entry.setEnterprise(enterprise);
         entry.setHappenedAt(happenedAt);
         entry.setDirection(direction);
-        entry.setSource(TimeEntrySource.QR);
+        entry.setSource(source);
         entry.setRegisteredBy(null);
+        if (evidence != null) {
+            entry.setGpsEvidence(evidence.latitude(), evidence.longitude(), evidence.accuracyM(),
+                    evidence.distanceM());
+        }
 
         TimeEntry saved = repository.save(entry);
         revisionRepository.save(TimeEntryRevision.before(
-                saved, TimeEntryChange.CREATE, profile.getId(), profile.getName(), "QR da obra"));
+                saved, TimeEntryChange.CREATE, profile.getId(), profile.getName(), reason));
         return saved;
     }
 

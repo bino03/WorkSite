@@ -17,6 +17,7 @@ import {
   UndoOutlined,
   AimOutlined,
 } from "@ant-design/icons";
+import { loadGoogleMaps } from "@/utils/googleMaps";
 
 const { Text } = Typography;
 
@@ -100,45 +101,6 @@ function parseGeocoderResult(
   };
 }
 
-// ─── Carregar script do Google Maps (reutiliza se já existir) ────────────────
-function loadGoogleMapsScript(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (window.google?.maps) {
-      resolve();
-      return;
-    }
-
-    // Script já no DOM mas ainda a carregar — espera pelo callback
-    const existing = document.querySelector(
-      'script[data-google-maps="true"]'
-    ) as HTMLScriptElement | null;
-    if (existing) {
-      const prev = (window as any).__initMapPicker;
-      (window as any).__initMapPicker = () => {
-        if (prev) prev();
-        resolve();
-      };
-      return;
-    }
-
-    const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
-    if (!apiKey) {
-      reject(new Error("VITE_GOOGLE_MAPS_API_KEY não configurada"));
-      return;
-    }
-
-    (window as any).__initMapPicker = () => resolve();
-
-    const script = document.createElement("script");
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&callback=__initMapPicker`;
-    script.async = true;
-    script.defer = true;
-    script.setAttribute("data-google-maps", "true");
-    script.onerror = () => reject(new Error("Erro ao carregar Google Maps API"));
-    document.head.appendChild(script);
-  });
-}
-
 // ─── Componente ───────────────────────────────────────────────────────────────
 const MapLocationPickerDrawer: React.FC<MapLocationPickerDrawerProps> = ({
   open,
@@ -174,16 +136,14 @@ const MapLocationPickerDrawer: React.FC<MapLocationPickerDrawerProps> = ({
       markerRef.current = null;
     }
 
-    loadGoogleMapsScript()
+    loadGoogleMaps()
       .then(() => setMapsLoaded(true))
       .catch((err) => setLoadError(err.message));
   }, [open]);
 
   // ── Função para dar reverse geocode num ponto ───────────────────────────
   const doReverseGeocode = (lat: number, lng: number) => {
-    console.log("🗺️ [MapPicker] geocoderRef.current existe?", !!geocoderRef.current);
     if (!geocoderRef.current) {
-      console.error("🗺️ [MapPicker] Geocoder não foi inicializado!");
       setLocation({ ...EMPTY_LOCATION, latitude: lat, longitude: lng });
       return;
     }
@@ -192,16 +152,11 @@ const MapLocationPickerDrawer: React.FC<MapLocationPickerDrawerProps> = ({
     geocoderRef.current.geocode(
       { location: { lat, lng } },
       (results: any[], status: string) => {
-        console.log("🗺️ [MapPicker] Status do geocoder:", status);
-        console.log("🗺️ [MapPicker] Resultados:", JSON.stringify(results, null, 2));
-
         setIsGeocoding(false);
         if (status === "OK" && results?.length) {
           const parsed = parseGeocoderResult(results[0], lat, lng);
-          console.log("🗺️ [MapPicker] Dados parsed:", parsed);
           setLocation(parsed);
         } else {
-          console.warn("🗺️ [MapPicker] Geocoding falhou — status:", status);
           setLocation({ ...EMPTY_LOCATION, latitude: lat, longitude: lng });
           message.warning(t('locationPicker.geocodingPartial'));
         }

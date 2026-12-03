@@ -1,6 +1,7 @@
 package com.management.managementapi.controller.attendance;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.CacheControl;
@@ -11,14 +12,21 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.management.managementapi.dto.attendance.request.ClockRequestDTO;
+import com.management.managementapi.dto.attendance.request.ClockSettingsUpdateDTO;
+import com.management.managementapi.dto.attendance.request.GpsClockRequestDTO;
+import com.management.managementapi.dto.attendance.request.GpsPositionDTO;
 import com.management.managementapi.dto.attendance.response.ClockCodeResponseDTO;
+import com.management.managementapi.dto.attendance.response.ClockOptionsDTO;
 import com.management.managementapi.dto.attendance.response.ClockPreviewDTO;
+import com.management.managementapi.dto.attendance.response.ClockSettingsDTO;
+import com.management.managementapi.dto.attendance.response.GpsClockPreviewDTO;
 import com.management.managementapi.dto.attendance.response.TimeEntryResponseDTO;
 import com.management.managementapi.dto.error.ErrorCode;
 import com.management.managementapi.exeption.ForbiddenException;
@@ -34,10 +42,12 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 /**
- * picagem por QR (fase 5 de notes/roadmap/assiduidade.md). Duas metades:
+ * picagem do próprio, por QR (fase 5 de notes/roadmap/assiduidade.md) ou por localização
+ * (notes/roadmap/picagem-por-localizacao.md). Três partes:
  *
  * <ul>
  *   <li>{@code /codes/**} — {@code ADMIN}: o QR de cada obra (drawer da obra), criar/substituir e o PNG para imprimir.</li>
+ *   <li>{@code /settings/**} — {@code ADMIN}: que métodos a obra aceita (QR, localização) e o raio (V57).</li>
  *   <li>o resto — {@code ADMIN} ou {@code EMPLOYEE}, sempre sobre <b>o próprio</b>: o perfil
  *       vem do token, nunca do pedido, por isso não há id de outra pessoa para trocar.</li>
  * </ul>
@@ -66,6 +76,30 @@ public class ClockController {
                                                       HttpServletRequest request) {
         UUID me = me();
         TimeEntry created = service.clock(dto.code(), dto.direction(), me);
+        activityLogger.logCreate(me, authContext.currentUserName().orElse("unknown"), EntityType.TIME_ENTRY,
+                created.getId(), created.getProfile().getName(), request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(timeEntryService.getResponseById(created.getId()));
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN','EMPLOYEE')")
+    @GetMapping("/options")
+    public ResponseEntity<ClockOptionsDTO> options() {
+        return ResponseEntity.ok(service.options());
+    }
+
+    /** POST e não GET: a posição de um trabalhador não vai num URL, que fica nos logs de acesso. */
+    @PreAuthorize("hasAnyRole('ADMIN','EMPLOYEE')")
+    @PostMapping("/gps/preview")
+    public ResponseEntity<GpsClockPreviewDTO> previewGps(@Valid @RequestBody GpsPositionDTO position) {
+        return ResponseEntity.ok(service.previewGps(position, me()));
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN','EMPLOYEE')")
+    @PostMapping("/gps")
+    public ResponseEntity<TimeEntryResponseDTO> clockGps(@Valid @RequestBody GpsClockRequestDTO dto,
+                                                         HttpServletRequest request) {
+        UUID me = me();
+        TimeEntry created = service.clockGps(dto, me);
         activityLogger.logCreate(me, authContext.currentUserName().orElse("unknown"), EntityType.TIME_ENTRY,
                 created.getId(), created.getProfile().getName(), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(timeEntryService.getResponseById(created.getId()));
@@ -103,6 +137,29 @@ public class ClockController {
     @PostMapping("/codes/{enterpriseId}")
     public ResponseEntity<ClockCodeResponseDTO> generate(@PathVariable UUID enterpriseId) {
         return ResponseEntity.ok(service.generate(enterpriseId));
+    }
+
+    // ── Admin: métodos de picagem da obra ─────
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/settings/{enterpriseId}")
+    public ResponseEntity<ClockSettingsDTO> settings(@PathVariable UUID enterpriseId) {
+        return ResponseEntity.ok(service.settingsFor(enterpriseId));
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @PutMapping("/settings/{enterpriseId}")
+    public ResponseEntity<ClockSettingsDTO> updateSettings(@PathVariable UUID enterpriseId,
+                                                           @Valid @RequestBody ClockSettingsUpdateDTO dto,
+                                                           HttpServletRequest request) {
+        ClockSettingsDTO updated = service.updateSettings(enterpriseId, dto);
+        authContext.currentProfileId().ifPresent(uid ->
+                activityLogger.logEdit(uid, authContext.currentUserName().orElse("unknown"), EntityType.ENTERPRISE,
+                        enterpriseId, "Métodos de picagem",
+                        Map.of("qrEnabled", updated.qrEnabled(), "gpsEnabled", updated.gpsEnabled(),
+                                "gpsRadiusM", updated.gpsRadiusM()),
+                        request));
+        return ResponseEntity.ok(updated);
     }
 
     private UUID me() {

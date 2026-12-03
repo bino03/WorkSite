@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -29,18 +30,22 @@ import org.mockito.quality.Strictness;
 import com.management.managementapi.dto.error.ErrorCode;
 import com.management.managementapi.enterprises.model.Enterprise;
 import com.management.managementapi.enterprises.model.enums.EnterPriseStatus;
+import com.management.managementapi.enterprises.repository.EnterpriseLocationRepository;
 import com.management.managementapi.enterprises.repository.EnterpriseRepository;
 import com.management.managementapi.exeption.BusinessException;
 import com.management.managementapi.mapper.attendance.TimeEntryMapper;
 import com.management.managementapi.model.Profile;
 import com.management.managementapi.model.attendance.Employment;
 import com.management.managementapi.model.attendance.EnterpriseClockCode;
+import com.management.managementapi.model.attendance.EnterpriseClockSettings;
 import com.management.managementapi.model.attendance.RetiredClockCode;
 import com.management.managementapi.model.attendance.TimeEntry;
 import com.management.managementapi.model.enums.TimeDirection;
+import com.management.managementapi.model.enums.TimeEntrySource;
 import com.management.managementapi.repository.ProfileRepository;
 import com.management.managementapi.repository.attendance.EmploymentRepository;
 import com.management.managementapi.repository.attendance.EnterpriseClockCodeRepository;
+import com.management.managementapi.repository.attendance.EnterpriseClockSettingsRepository;
 import com.management.managementapi.repository.attendance.RetiredClockCodeRepository;
 import com.management.managementapi.repository.attendance.TimeEntryRepository;
 
@@ -54,6 +59,8 @@ import com.management.managementapi.repository.attendance.TimeEntryRepository;
 class ClockServiceTest {
 
     @Mock private EnterpriseClockCodeRepository codeRepository;
+    @Mock private EnterpriseClockSettingsRepository settingsRepository;
+    @Mock private EnterpriseLocationRepository locationRepository;
     @Mock private RetiredClockCodeRepository retiredRepository;
     @Mock private RetiredClockCodeAlertService alertService;
     @Mock private EnterpriseRepository enterpriseRepository;
@@ -71,7 +78,8 @@ class ClockServiceTest {
     private final List<TimeEntry> hoje = new ArrayList<>();
 
     private ClockService service() {
-        return new ClockService(codeRepository, retiredRepository, alertService, enterpriseRepository,
+        return new ClockService(codeRepository, settingsRepository, locationRepository, retiredRepository,
+                alertService, enterpriseRepository,
                 employmentRepository, profileRepository, entryRepository, timeEntryService, mapper, ZONE,
                 "https://worksite.example/");
     }
@@ -126,7 +134,7 @@ class ClockServiceTest {
         service().clock(CODE, TimeDirection.IN, ANA);
 
         verify(timeEntryService).registerByClock(any(Profile.class), eq(obra), eq(TimeDirection.IN),
-                any(OffsetDateTime.class));
+                any(OffsetDateTime.class), eq(TimeEntrySource.QR), eq("QR da obra"), isNull());
     }
 
     @Test
@@ -138,7 +146,7 @@ class ClockServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.CLOCK_STALE_DIRECTION);
-        verify(timeEntryService, never()).registerByClock(any(), any(), any(), any());
+        verify(timeEntryService, never()).registerByClock(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -287,5 +295,24 @@ class ClockServiceTest {
         assertThat(retired.getValue().getEnterprise()).isEqualTo(obra);
         // A data muda com o código: é a do QR que está colado na obra.
         assertThat(existente.getGeneratedAt()).isAfter(OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(1));
+    }
+
+    @Test
+    @DisplayName("com o QR desligado na obra, o QR não pica — nem no preview nem no POST")
+    void qrDesligadoRecusa() {
+        EnterpriseClockSettings soGps = EnterpriseClockSettings.defaultsFor(obra);
+        soGps.setQrEnabled(false);
+        soGps.setGpsEnabled(true);
+        when(settingsRepository.findByEnterpriseId(obra.getId())).thenReturn(Optional.of(soGps));
+
+        assertThatThrownBy(() -> service().preview(CODE, ANA))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.CLOCK_QR_DISABLED);
+        assertThatThrownBy(() -> service().clock(CODE, TimeDirection.IN, ANA))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.CLOCK_QR_DISABLED);
+        verify(timeEntryService, never()).registerByClock(any(), any(), any(), any(), any(), any(), any());
     }
 }

@@ -35,7 +35,11 @@ public interface TimeEntryMapper {
                 entry.getSource(),
                 entry.getRegisteredBy() == null ? null : entry.getRegisteredBy().getName(),
                 entry.getNote(),
-                entry.getDeletedAt());
+                entry.getDeletedAt(),
+                entry.getGpsLatitude(),
+                entry.getGpsLongitude(),
+                entry.getGpsAccuracyM(),
+                entry.getGpsDistanceM());
     }
 
     default List<TimeEntryResponseDTO> toResponses(List<TimeEntry> entries, ZoneId zone) {

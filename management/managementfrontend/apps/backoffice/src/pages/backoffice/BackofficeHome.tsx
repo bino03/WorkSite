@@ -6,6 +6,7 @@ import { BuildOutlined, CalendarOutlined, CheckSquareOutlined, QrcodeOutlined, T
 import { Button } from "antd";
 import { useAuthContext } from "@/context/AuthContext";
 import { useAuth } from "@/hooks/useAuth";
+import { useClockEntryPath } from "@/hooks/useClockEntryPath";
 import { taskService } from "@/services/taskService";
 import api from "@/api";
 import BlueprintCard from "@/components/common/BlueprintCard";
@@ -22,6 +23,7 @@ export const BackofficeHome = () => {
   const { t } = useTranslation();
   const { user } = useAuthContext();
   const { isAdmin, isEmployee, canManageWorks, profileId } = useAuth();
+  const clockPath = useClockEntryPath(isEmployee());
   const [metrics, setMetrics] = useState<Metric[]>([]);
 
   useEffect(() => {
@@ -99,9 +101,10 @@ export const BackofficeHome = () => {
       </h1>
 
       {/* O funcionário pica a partir daqui: o botão abre a câmara dentro da app e lê o
-          QR da obra — é a primeira coisa do ecrã, porque é o que ele faz todos os dias. */}
+          QR da obra (ou, com alguma obra a aceitar a localização, oferece os dois métodos)
+          — é a primeira coisa do ecrã, porque é o que ele faz todos os dias. */}
       {isEmployee() && (
-        <Link to="/picar?ler=1" style={{ display: "block", marginBottom: "27.2px" }}>
+        <Link to={clockPath} style={{ display: "block", marginBottom: "27.2px" }}>
           <Button type="primary" size="large" block icon={<QrcodeOutlined />} style={{ height: 72, fontSize: 22 }}>
             Picar ponto
           </Button>

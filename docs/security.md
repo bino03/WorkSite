@@ -179,6 +179,26 @@ base de dados (o resto é do Supabase). Cifrada em repouso desde a `V34`:
 O procedimento para **rodar a chave** (com `APP_EMAIL_CRYPTO_KEY_PREVIOUS` como rede durante a troca)
 está em [[operations]] — é operação, não desenho.
 
+## Localização dos trabalhadores (RGPD) — picagem por localização
+
+Desde a `V57` (2026-12-03) um trabalhador pode picar pelo GPS do telemóvel. É dado de localização de
+uma pessoa, por isso o desenho é de minimização ([[../notes/roadmap/picagem-por-localizacao]]):
+
+- **Lê-se uma vez, no toque.** O `/picar` só pede a posição quando o trabalhador carrega no botão.
+  Nunca em background, nunca entre picagens. Não há tabela de rastos.
+- **O que se guarda**: na própria picagem (`attendance.time_entry`), latitude/longitude, a precisão que
+  o GPS declarou e a distância ao centro da obra. Só nas picagens por localização, e só as que
+  passam: uma tentativa fora do raio não grava nada, nem avisa ninguém. O preview não guarda.
+- **Quem vê**: o `ADMIN` (lista de picagens) e o próprio (`/attendance/clock/me/today`). O `EMPLOYEE`
+  nunca recebe coordenadas de obras: o preview devolve nome, distância e raio.
+- **Imutável**: uma correção do admin não mexe na evidência, e ela não entra na `time_entry_revision`.
+- **A posição vai no corpo de um `POST`**, nunca num URL, para não ficar nos logs de acesso.
+- **O backend não confia no cliente**: o `POST /gps` recalcula a distância e confere a precisão. Uma
+  posição falsificada (apps de "fake GPS", DevTools) não se deteta no browser. A guarda que fica
+  é o admin poder ver o ponto exato.
+- Os trabalhadores são informados no ecrã ("a sua posição só é lida agora…"). Avisá-los por escrito,
+  fora da app, fica ao critério da empresa.
+
 ## Outros detalhes
 
 - Sessão **stateless**; **CSRF desativado** (esperado numa API pura consumida por SPA/JWT).
