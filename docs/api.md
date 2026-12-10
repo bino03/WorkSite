@@ -90,9 +90,10 @@ CRUD sobre `worksite.profile` — não existe entidade `Employee` separada.
 
 | Método | Rota | Acesso |
 |---|---|---|
-| GET | `/employees` | `ADMIN` ou `EMPLOYEE` |
-| GET | `/employees/{id}` | `ADMIN` ou `EMPLOYEE` |
-| GET | `/employees/assignable` | `ADMIN` ou `EMPLOYEE` — candidatos a atribuição de tarefas |
+| GET | `/employees` | `ADMIN` ou `ACCOUNTANT` — `q`, `role`, `status`, `page`, `size`; `sortBy` = `createdAt` (omissão) \| `name` \| `email` \| `phoneNumber` \| `role` \| `status` (lista fixa no `EmployeeServiceImpl`, outro valor cai em `createdAt`), `sortDir` = `asc` \| `desc`; nulos ao fundo |
+| GET | `/employees/{id}` | `ADMIN` ou `ACCOUNTANT` |
+| GET | `/employees/assignable` | `ADMIN` ou `ACCOUNTANT` — candidatos a atribuição (tarefas, ausências, picagens); **sem** gestores de obra |
+| POST | `/employees/site-managers` | `ADMIN` — cria um gestor de obra **sem conta**: `{name, phoneNumber?}` → perfil `SITE_MANAGER` com `auth_user_id` nulo; `201` |
 | PUT | `/employees/{id}` | `ADMIN` |
 | DELETE | `/employees/{id}` | `ADMIN` |
 | PATCH | `/employees/{id}/block` | `ADMIN` |
@@ -107,6 +108,12 @@ para se comparar a cada linha da lista; no Backoffice é o que troca as ações 
 `DELETE /employees/{id}` recusa o próprio com `USER_036` (`PROFILE_CANNOT_DELETE_SELF`): um
 admin a eliminar-se ficava de fora sem ninguém que lhe repusesse a conta. `USER_033`
 (`PROFILE_CANNOT_DELETE`) continua a ser o de já eliminado / inexistente.
+
+**Gestor de obra (`SITE_MANAGER`) — a role não entra nem sai por outro caminho** (`USER_037`,
+`PROFILE_SITE_MANAGER_ROLE_LOCKED`, em `SiteManagerRoleGuard`): `POST /auth/admin/invite` e `POST
+/auth/admin/create` recusam-na (criariam um gestor com conta); `PUT /employees/{id}` e `PATCH
+/employees/{id}/role` recusam passar alguém a `SITE_MANAGER` e tirar um gestor de lá (manter a mesma role
+passa, por isso o PUT edita-lhe nome e telefone). Num gestor, `authUserId` e `email` vêm `null`.
 
 ## Perfil (`ProfileController`, `/profile`)
 
@@ -436,10 +443,10 @@ de entrada.
 | PATCH | `/construction-invoices/{id}/due-date` | `ADMIN` — corpo `{ "dueDate": "2026-11-30" }`; escreve o **vencimento manual**, que prevalece sobre o calculado. `null` apaga-o e a fatura volta ao prazo do fornecedor. Numa nota de crédito → `INVOICE_027`. Ver [[#Vencimento da fatura]] |
 | PATCH | `/construction-invoices/{id}/payment-approval?approved=` | `ADMIN` ou `ACCOUNTANT` — aprova a fatura para pagamento (`true`, por omissão) ou retira a aprovação (`false`). Ver [[#Aprovação para pagamento]] |
 | PATCH | `/construction-invoices/{id}/accountant?sent=` | `ADMIN` — marca/desmarca enviada ao contabilista |
-| DELETE | `/construction-invoices/{id}` | `ADMIN` — apaga fatura, ficheiro, miniatura e lançamento |
+| DELETE | `/construction-invoices/{id}` | `ADMIN` — apaga fatura, ficheiro, miniatura e lançamento. Paga por uma folha de caixa: apaga também esse pagamento e a despesa da folha fica sem fatura |
 | POST | `/construction-invoices/{id}/payments` | `ADMIN`, `ACCOUNTANT` — marca **uma** fatura como paga (multipart: `payment` JSON + `proof` opcional); `201` |
 | POST | `/construction-invoices/payments` | `ADMIN`, `ACCOUNTANT` — pagamento **agregado** de N faturas (multipart: `payment` JSON com `invoiceIds[]` + `proof` opcional); `201` se bater, `200` (nada gravado) se o valor não bater |
-| DELETE | `/construction-invoices/payments/{paymentId}` | `ADMIN`, `ACCOUNTANT` — anula um pagamento, repõe as faturas; `204` |
+| DELETE | `/construction-invoices/payments/{paymentId}` | `ADMIN`, `ACCOUNTANT` — anula um pagamento, repõe as faturas; `204`. Um pagamento da folha de caixa (`fromCashSheet`) recusa com `CASH_011` |
 | PUT | `/construction-invoices/payments/{paymentId}/proof` | `ADMIN`, `ACCOUNTANT` — multipart `proof`: anexa ou substitui a prova de um pagamento já registado; `200` |
 | DELETE | `/construction-invoices/payments/{paymentId}/proof` | `ADMIN`, `ACCOUNTANT` — deixa o pagamento sem prova (idempotente); `200` |
 | GET | `/construction-invoices/{id}/credit-notes/split-preview?amount=` | `ADMIN` — proposta de repartição negativa de uma NC sobre esta fatura, na proporção das despesas dela; nada gravado |
@@ -839,14 +846,15 @@ caso raro (N faturas, 1 transferência) serem o **mesmo modelo**. Tudo `ADMIN`, 
 |---|---|---|
 | POST | `/construction-invoices/{id}/payments` | multipart `payment` (JSON) + `proof` opcional. `paidOn`, `method`, `amount?` (por omissão o que falta liquidar), `reference?`, `notes?`. `201` → `PaymentResponseDTO` |
 | POST | `/construction-invoices/payments` | agregado. `payment` JSON com `invoiceIds[]` + `amount` do movimento + `proof` opcional. `201` `AggregatePaymentResultDTO` com `created=true` se o valor bater com a soma; `200` `created=false` + `leftOut[]` se for **menor** |
-| DELETE | `/construction-invoices/payments/{paymentId}` | anula: apaga as ligações e o movimento, as faturas voltam a `UNPAID`/`PARTIAL`. Fica em `activity_log`. `204` |
+| DELETE | `/construction-invoices/payments/{paymentId}` | anula: apaga as ligações e o movimento, as faturas voltam a `UNPAID`/`PARTIAL`. Fica em `activity_log`. `204`. Pagamento da folha de caixa → `CASH_011` (desassocia-se na folha) |
 | PUT | `/construction-invoices/payments/{paymentId}/proof` | multipart `proof` (PDF/JPEG/PNG, até 25 MB — `INVOICE_025`, `FILE_008` sem ficheiro): anexa ou **substitui** a prova. Devolve o pagamento. `200` |
 | DELETE | `/construction-invoices/payments/{paymentId}/proof` | tira a prova; sem prova já, não faz nada. `200` |
 
 **Estado de pagamento da fatura** sai em todos os DTOs de fatura, derivado (nunca coluna):
 `paymentStatus` (`UNPAID` / `PARTIAL` / `PAID`), `paidAmount`, `netAmount` (= `totalAmount`
 até à fase 3) e `payments[]` (cada movimento já do ponto de vista da fatura: quanto lhe
-tocou, e "junto com" que outras faturas). O selo de estado e o filtro `?outstanding=true` nas
+tocou, e "junto com" que outras faturas; `fromCashSheet = true` se nasceu de uma folha de caixa — a UI
+mostra a etiqueta e não oferece "anular"). O selo de estado e o filtro `?outstanding=true` nas
 listas vêm daqui.
 
 | `method` | Valor do Excel `Metodo Pagamento` |
@@ -911,6 +919,45 @@ receiptNumber, receiptDate, totalAmount, amountForThisInvoice, fileUrl, fileFile
 | `RECEIPT_005` | 400 | uma das faturas é nota de crédito |
 | `INVOICE_001` | 404 | uma das faturas não existe |
 | `FILE_008` / `FILE_003` / `FILE_002` | 400 / 400 / 413 | sem ficheiro / tipo não permitido / acima de 25 MB |
+
+## Folhas de caixa (`CashSheetController`, `/cash-sheets`)
+
+A folha de caixa do **gestor de obra** (perfil `SITE_MANAGER` sem conta, criado em `POST
+/employees/site-managers`). **Tudo `ADMIN`** — package `cashsheet`, fora de `enterprises.controller`,
+guardado pelo `CashSheetAccessTest`. Porquê de cada regra: [[../notes/roadmap/folha-de-caixa]].
+Todas as escritas devolvem a folha inteira (`CashSheetDetailDTO`) e ficam no `activity_log` como
+`CASH_SHEET` (a ação vai em `metadata.action`).
+
+| Método | Rota | Descrição |
+|---|---|---|
+| GET | `/cash-sheets?managerId=&status=` | lista, mais recentes primeiro: `CashSheetSummaryDTO` = `{id, label ("PG 2026/03"), managerId, managerName, year, number, periodFrom, periodTo (mín/máx das despesas), openingBalance, totalTopUps, totalExpenses, balance, status, closedAt}` |
+| POST | `/cash-sheets` | `{managerId}` → abre a próxima folha do gestor: nº = último do ano + 1 (recomeça a 1 em cada ano), `openingBalance` = `closingBalance` da última folha (0 se é a primeira). `201` |
+| GET | `/cash-sheets/{id}` | `{summary, closingBalance, closedByName ("Verificou"), notes, first, last, lines[], topUps[]}`. Linha: `{id, spentOn, description, enterpriseId, enterpriseName (null = despesa da empresa), budgetId, budgetName (só se a obra tem mais de um lote vivo), amount, invoiceId, invoiceNumber, invoiceEnterpriseName, invoiceBudgetName, paymentId}` — com fatura, mostra-se e imprime-se a obra/lote **da fatura** (`invoice*`), não os escritos na linha |
+| PATCH | `/cash-sheets/{id}` | `{openingBalance?, notes?}`. O transporte só na **primeira** folha do gestor e com ela aberta (`CASH_014`) |
+| POST | `/cash-sheets/{id}/close` | grava `closingBalance` = transporte + entradas − despesas, `closedAt` e `closedBy` |
+| POST | `/cash-sheets/{id}/reopen` | só a **última** folha do gestor (`CASH_010`); apaga o saldo gravado |
+| POST · PUT · DELETE | `/cash-sheets/{id}/lines` · `/cash-sheets/{id}/lines/{lineId}` | despesas: `{spentOn, description (≤500), enterpriseId?, budgetId?, amount > 0}`. Sem obra = despesa da empresa (sem lote). Obra com **um** lote vivo → a app escolhe-o; com **vários** → obrigatório (`CASH_013`); um lote apagado ou de outra obra → `BUDGET_015`. POST `201` |
+| POST · DELETE | `/cash-sheets/{id}/top-ups` · `/cash-sheets/{id}/top-ups/{topUpId}` | entradas: `{receivedOn, method (NUMERARIO/MULTIBANCO/TRANSFERENCIA/OUTRO), amount > 0, bank?, reference?, notes?}`. POST `201` |
+| GET | `/cash-sheets/{id}/lines/{lineId}/invoice-candidates` | faturas que podem pagar a despesa: **líquido = valor da despesa**, sem NC, sem nenhum pagamento, não ligadas a outra despesa, em qualquer obra ou âmbito (a fatura pode ainda não ter obra). As da obra da despesa primeiro, depois as mais recentes; máx. 50. `{invoiceId, invoiceNumber, invoiceDate, supplierName, enterpriseId, enterpriseName, budgetName, netAmount, sameEnterprise}` |
+| PUT | `/cash-sheets/{id}/lines/{lineId}/invoice` | `{invoiceId}` → associa **e paga**: um pagamento `NUMERARIO` (via `PaymentService.registerAllocated`) com `paidOn` = data da despesa, `reference` `Folha de caixa PG 2026/03`, `notes` `Pago por <gestor>`; a fatura fica `PAID`. **Também com a folha fechada** (o saldo não muda) |
+| DELETE | `/cash-sheets/{id}/lines/{lineId}/invoice` | desassocia: apaga esse pagamento, a fatura volta a por pagar. Também com a folha fechada; sem fatura, não faz nada |
+
+Despesas e entradas só numa folha **aberta** (`CASH_003`). Apagar uma despesa com fatura desassocia-a primeiro (o pagamento sai); mudar o **valor** de uma despesa com fatura → `CASH_006` (desassocia-se antes). O pagamento criado pela folha não se anula no ecrã da fatura (`CASH_011`), e apagar a fatura apaga-o e deixa a despesa sem fatura.
+
+| Código | HTTP | Quando |
+|---|---|---|
+| `CASH_001` | 400 / 409 | o gestor já tem uma folha aberta. 409 se dois pedidos em paralelo chegarem a `uq_cash_sheet_one_open` |
+| `CASH_002` | 404 | folha não encontrada |
+| `CASH_003` | 400 | folha fechada (despesas, entradas, transporte, ou fechar outra vez) |
+| `CASH_004` / `CASH_012` | 404 | despesa / entrada não encontrada (ou de outra folha) |
+| `CASH_005` | 400 | o perfil não é `SITE_MANAGER` (ou está eliminado) |
+| `CASH_006` | 400 | líquido da fatura ≠ valor da despesa; ou mudar o valor de uma despesa com fatura |
+| `CASH_007` | 400 | a fatura já tem pagamentos |
+| `CASH_009` | 400 / 409 | a fatura já está ligada a outra despesa, ou a despesa já tem fatura. 409 se dois pedidos em paralelo chegarem a `uq_cash_sheet_line_invoice` |
+| `CASH_010` | 400 | reabrir uma folha que não é a última do gestor (ou que já está aberta) |
+| `CASH_011` | 400 | `DELETE /construction-invoices/payments/{id}` de um pagamento criado pela folha |
+| `CASH_013` | 400 | obra com vários lotes, sem lote |
+| `CASH_014` | 400 | transporte numa folha que não é a primeira |
 
 ## Notas de crédito
 

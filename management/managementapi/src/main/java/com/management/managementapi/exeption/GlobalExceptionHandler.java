@@ -172,6 +172,11 @@ public class GlobalExceptionHandler {
         } else if (message.contains("uq_supplier_receipt_nif_number")) {
             // V56 — o mesmo recibo gravado em paralelo; o SELECT do serviço dá 400
             code = ErrorCode.RECEIPT_DUPLICATE;
+        } else if (message.contains("uq_cash_sheet_one_open") || message.contains("uq_cash_sheet_manager_year_number")) {
+            // V59 — duas folhas abertas em paralelo para o mesmo gestor; o SELECT do serviço dá 400
+            code = ErrorCode.CASH_SHEET_ALREADY_OPEN;
+        } else if (message.contains("uq_cash_sheet_line_invoice")) {
+            code = ErrorCode.CASH_INVOICE_ALREADY_LINKED;
         } else {
             code = ErrorCode.DATABASE_CONSTRAINT_VIOLATION;
         }

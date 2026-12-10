@@ -17,11 +17,14 @@ Autenticação centralizada no backend (`managementapi`), baseada em JWTs emitid
 - O tipo `role_enum` na base de dados define `ADMIN`, `EMPLOYEE` e — desde a `V47` — `ACCOUNTANT`.
 - Autorização fina feita maioritariamente por `@PreAuthorize` em cada controller/método (`hasRole('ADMIN')`, `hasAnyRole('ADMIN','EMPLOYEE')`, `isAuthenticated()`).
 
-### Role `SITE_MANAGER` — planeada (2026-11-12, ainda não implementada)
+### Role `SITE_MANAGER` — gestor de obra (desde 2026-12-09, `V58`)
 
 O gestor de obra, dono de uma folha de caixa (`notes/roadmap/folha-de-caixa.md`). **Não entra na app**:
 é um perfil **sem conta** (`profile.auth_user_id` nulo), criado pelo ADMIN em `POST
-/employees/site-managers`; o convite e a mudança de role não oferecem `SITE_MANAGER`. Existe para
+/employees/site-managers`. Os quatro caminhos que escrevem uma role — convite, `/auth/admin/create`, `PUT
+/employees/{id}` e `PATCH /employees/{id}/role` — recusam dar ou tirar `SITE_MANAGER` (`USER_037`, em
+`SiteManagerRoleGuard`). Fica fora de `/employees/assignable` (não aparece nos seletores de tarefas,
+ausências e picagens) e, sem conta, o Backoffice não lhe oferece bloquear. Existe para
 identificar quem tem a caixa e para uma interface própria futura — nessa altura liga-se uma conta ao perfil
 que já existe em vez de criar outro. As folhas de caixa são só `ADMIN` (package `cashsheet`, fora de
 `enterprises.controller`, por isso fora do `WorksEndpointsRoleGuardTest`).

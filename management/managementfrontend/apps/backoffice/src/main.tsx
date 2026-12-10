@@ -32,6 +32,9 @@ import UnidentifiedInvoicesPage from "./pages/backoffice/invoices/UnidentifiedIn
 import CompanyInvoicesPage from "./pages/backoffice/invoices/CompanyInvoicesPage";
 import OutstandingInvoicesPage from "./pages/backoffice/invoices/OutstandingInvoicesPage";
 import InvoiceIncidentsPage from "./pages/backoffice/invoices/InvoiceIncidentsPage";
+import CashSheetsPage from "./pages/backoffice/cashSheets/CashSheetsPage";
+import CashSheetPage from "./pages/backoffice/cashSheets/CashSheetPage";
+import CashSheetPrintPage from "./pages/backoffice/cashSheets/CashSheetPrintPage";
 import TasksPage from "./pages/backoffice/TasksPage";
 import AcceptInvitePage from "./pages/AcceptInvitePage";
 import ClockPage from "./pages/clock/ClockPage";
@@ -60,6 +63,9 @@ const App = () => (
                 página trata da sessão (recupera-a dos cookies ou vai ao login e volta). */}
             <Route path="/picar" element={<ClockPage />} />
 
+            {/* A folha de caixa para imprimir — fora do shell (só a folha, A4), mas com sessão. */}
+            <Route path="/print/cash-sheets/:id" element={<PrivateRoute><CashSheetPrintPage /></PrivateRoute>} />
+
             {/* Rotas protegidas do backoffice */}
             <Route path="/backoffice/*" element={<PrivateRoute><AppLayout /></PrivateRoute>}>
               <Route index element={<BackofficeHome />} />
@@ -75,6 +81,8 @@ const App = () => (
               <Route path="invoices/outstanding" element={<OutstandingInvoicesPage />} />
               <Route path="invoices/company" element={<CompanyInvoicesPage />} />
               <Route path="invoices/incidents" element={<InvoiceIncidentsPage />} />
+              <Route path="cash-sheets" element={<CashSheetsPage />} />
+              <Route path="cash-sheets/:id" element={<CashSheetPage />} />
               <Route path="tasks" element={<TasksPage />} />
               <Route path="ferias" element={<MyVacationsPage />} />
             </Route>

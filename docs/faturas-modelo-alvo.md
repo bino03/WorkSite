@@ -119,7 +119,7 @@ Fluxos na UI:
    FT A e FT B"). Escrevê-lo em texto seria uma segunda cópia que fica errada ao tirar uma fatura do
    pagamento. `payment.notes` é para o que a app **não** deduz: "pago pela Tabuada Pioneira", "desconto
    de 2% por pronto pagamento", "inclui a caução". `payment.reference` é para a prova.
-3. **Anular**: apagar o pagamento repõe as faturas a `UNPAID`. Fica em `activity_log`.
+3. **Anular**: apagar o pagamento repõe as faturas a `UNPAID`. Fica em `activity_log`. **Exceção** (2026-12-09): um pagamento criado pela **folha de caixa** do gestor de obra (associar uma fatura a uma despesa da folha paga-a em numerário, `reference` `Folha de caixa PG 2026/03`, `notes` `Pago por <nome>`) não se anula aqui — `CASH_011`; desassocia-se na folha, que apaga o pagamento. No detalhe da fatura vem com `fromCashSheet = true`. Apagar a fatura apaga esse pagamento e deixa a despesa da folha sem fatura. Ver [[api]] → "Folhas de caixa".
 
 Notas de crédito **não** se pagam: liquidam a fatura a que pertencem (baixam o líquido).
 

@@ -13,6 +13,7 @@ const ROLE_LABELS: Record<Role, string> = {
   ADMIN: "Administrador",
   EMPLOYEE: "Funcionário",
   ACCOUNTANT: "Contabilidade",
+  SITE_MANAGER: "Gestor de obra",
 };
 
 export function roleToLabel(role: Role): string {
@@ -24,6 +25,7 @@ const ROLE_TAG_COLORS: Record<Role, string> = {
   ADMIN: "red",
   EMPLOYEE: "blue",
   ACCOUNTANT: "green",
+  SITE_MANAGER: "orange",
 };
 
 export function roleToTagColor(role: Role): string {

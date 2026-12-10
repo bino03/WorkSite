@@ -14,6 +14,8 @@
 | `/backoffice/empreendimentos/:enterpriseId/budget` | `ConstructionBudgetPage` |
 | `/backoffice/empreendimentos/:enterpriseId/invoices` | `EnterpriseInvoicesPage` |
 | `/backoffice/tasks` | `TasksPage` |
+| `/backoffice/cash-sheets` (`:id`) | `CashSheetsPage` / `CashSheetPage` — folhas de caixa dos gestores de obra (2026-12-09); sem link no nav, entra-se pelo menu da conta; só `ADMIN` pelo backend |
+| `/print/cash-sheets/:id` | `CashSheetPrintPage` — a folha em A4 para imprimir, **fora do `AppLayout`** mas com `PrivateRoute` (2026-12-09); abre-se pelo botão "Imprimir" da folha, com `?print=1` abre logo o diálogo |
 | `/team/` | `TeamTodayPage` — o painel de entrada do espaço **Equipa** (contagens, "Precisa de atenção", mapa de férias), só `ADMIN` (ver §5) |
 | `/team/employees` | `EmployeesList` |
 | `/team/time-entries` | `TimeEntriesPage` — picagens de toda a equipa, por mês ou por dia |
@@ -76,6 +78,7 @@ sub-recursos) não entram no nav.
 | *Definições* (grupo) → Fornecedores | abre a `SuppliersDrawer` |
 | *Definições* (grupo) → Provedores de email | abre a `EmailProvidersDrawer`; a entrada só é montada se `isAdmin()` — o endpoint por trás é `ADMIN` e mostrá-la a um `EMPLOYEE` só lhe dava um 403 |
 | *Definições* (grupo) → Backups | abre a `BackupsDrawer`; só `isAdmin()`, como a de cima |
+| *Definições* (grupo) → Folhas de caixa | navega para `/backoffice/cash-sheets`; só `isAdmin()` |
 | Idioma ▸ Português / English | `i18n.changeLanguage` + `localStorage`; o idioma activo fica `disabled` |
 | Terminar sessão | `useConfirm()` → `logout` |
 

@@ -54,7 +54,8 @@ public class EmployeesController {
             description = """
                 Pesquisa por `q` em nome, email ou telefone.
                 Filtros: `role`, `status`.
-                Ordenação: **apenas por created_at** (`sortDir` = asc|desc).
+                Ordenação: `sortBy` = createdAt (omissão) | name | email | phoneNumber | role | status;
+                outro valor cai em createdAt. `sortDir` = asc|desc.
                 """)
     @ApiResponse(responseCode = "200", description = "OK")
     @PreAuthorize("hasAnyRole('ADMIN','ACCOUNTANT')")
@@ -65,10 +66,21 @@ public class EmployeesController {
             @Parameter(description = "Status (texto do enum)") @RequestParam(required = false) String status,
             @Parameter(description = "Página (0-based)") @RequestParam(defaultValue = "0") int page,
             @Parameter(description = "Tamanho da página") @RequestParam(defaultValue = "20") int size,
-            @Parameter(description = "Direção de ordenação por created_at (asc|desc)") @RequestParam(defaultValue = "desc") String sortDir
+            @Parameter(description = "Coluna de ordenação (createdAt, name, email, phoneNumber, role, status)") @RequestParam(defaultValue = "createdAt") String sortBy,
+            @Parameter(description = "Direção de ordenação (asc|desc)") @RequestParam(defaultValue = "desc") String sortDir
     ) {
-        Pageable pageable = PageRequest.of(page, size); // ordenação controlada no SQL (created_at)
-        return service.search(q, role, status, pageable, sortDir);
+        Pageable pageable = PageRequest.of(page, size); // ordenação controlada no SQL, por lista fixa de colunas
+        return service.search(q, role, status, pageable, sortBy, sortDir);
+    }
+
+    @Operation(summary = "Criar gestor de obra (perfil sem conta)",
+            description = "Perfil com role SITE_MANAGER e sem auth_user_id: não entra na app, é o dono das folhas de caixa.")
+    @ApiResponse(responseCode = "201", description = "Criado")
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping("/site-managers")
+    @ResponseStatus(HttpStatus.CREATED)
+    public EmployeeResponseDTO createSiteManager(@Valid @RequestBody SiteManagerCreateRequestDTO body) {
+        return service.createSiteManager(body);
     }
 
     @Operation(summary = "Editar funcionário (PUT)")

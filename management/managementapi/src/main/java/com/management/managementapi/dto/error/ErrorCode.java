@@ -345,6 +345,23 @@ public enum ErrorCode {
     RECEIPT_NO_INVOICES("RECEIPT_004", "Escolha pelo menos uma fatura para o recibo"),
     RECEIPT_CREDIT_NOTE("RECEIPT_005", "Uma nota de crédito não se liga a um recibo"),
     // ========================================================================
+    // FOLHA DE CAIXA (CASH_xxx) — notes/roadmap/folha-de-caixa.md
+    // O CASH_008 (fatura de outra obra) caiu na revisão de 2026-12-09: associa-se sem exigir obra.
+    // ========================================================================
+    CASH_SHEET_ALREADY_OPEN("CASH_001", "Este gestor já tem uma folha de caixa aberta"),
+    CASH_SHEET_NOT_FOUND("CASH_002", "Folha de caixa não encontrada"),
+    CASH_SHEET_CLOSED("CASH_003", "A folha está fechada — reabre-a para alterar despesas ou entradas"),
+    CASH_LINE_NOT_FOUND("CASH_004", "Despesa não encontrada"),
+    CASH_NOT_SITE_MANAGER("CASH_005", "Esta pessoa não é gestor de obra"),
+    CASH_INVOICE_AMOUNT_MISMATCH("CASH_006", "O valor da fatura não é igual ao valor da despesa"),
+    CASH_INVOICE_HAS_PAYMENTS("CASH_007", "A fatura já tem pagamentos registados"),
+    CASH_INVOICE_ALREADY_LINKED("CASH_009", "A fatura já está associada a outra despesa"),
+    CASH_SHEET_REOPEN_NOT_LAST("CASH_010", "Só se pode reabrir a última folha do gestor, e se não houver outra aberta"),
+    CASH_PAYMENT_FROM_SHEET("CASH_011", "Este pagamento foi feito pela folha de caixa — desassocia a fatura na folha"),
+    CASH_TOP_UP_NOT_FOUND("CASH_012", "Entrada de dinheiro não encontrada"),
+    CASH_BUDGET_REQUIRED("CASH_013", "Escolhe o lote — esta obra tem mais de um"),
+    CASH_OPENING_BALANCE_LOCKED("CASH_014", "O transporte só se edita na primeira folha do gestor"),
+    // ========================================================================
     // FORNECEDORES (SUPPLIER_xxx)
     // ========================================================================
     SUPPLIER_NOT_FOUND("SUPPLIER_001", "Fornecedor não encontrado"),
@@ -398,6 +415,7 @@ public enum ErrorCode {
     PROFILE_CANNOT_UNBLOCK("USER_029", "Utilizador não pode ser desbloqueado (não está bloqueado)"),
     PROFILE_CANNOT_DELETE("USER_033", "Utilizador não pode ser eliminado (já eliminado ou não existe)"),
     PROFILE_CANNOT_DELETE_SELF("USER_036", "Não pode eliminar a sua própria conta"),
+    PROFILE_SITE_MANAGER_ROLE_LOCKED("USER_037", "A role Gestor de obra só se dá ao criar um gestor de obra, e não se muda"),
     USER_ROLE_NOT_FOUND("USER_021", "Role do utilizador não encontrado"),
     USER_CANNOT_ACCESS_RESOURCE("USER_022", "Utilizador não pode aceder a este recurso"),
     USER_CANNOT_MODIFY_RESOURCE("USER_023", "Utilizador não pode modificar este recurso"),

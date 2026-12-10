@@ -41,6 +41,7 @@ import {
   UserOutlined,
   TeamOutlined,
   CalculatorOutlined,
+  ToolOutlined,
   CalendarOutlined,
   ClockCircleOutlined,
   CheckCircleOutlined,
@@ -103,11 +104,15 @@ export default function ProfileView({
   }, [profileId, form]);
 
   const nextStatus = useMemo<AccountStatus | null>(() => {
-    if (!employee) return null;
+    if (!employee || !employee.authUserId) return null;
     if (employee.status === "unlocked") return "blocked";
     if (employee.status === "blocked" || employee.status === "locked") return "unlocked";
     return null;
   }, [employee]);
+
+  // Gestor de obra: perfil sem conta — sem email, e a role não se muda (o backend recusa, USER_037).
+  const hasAccount = !!employee?.authUserId;
+  const isSiteManager = employee?.role === "SITE_MANAGER";
 
   function handleClose() {
     if (onClose) return onClose();
@@ -166,7 +171,7 @@ export default function ProfileView({
     try {
       const patch = await updateEmployee(employee.id, {
         name: values.name?.trim(),
-        email: values.email?.trim(),
+        email: hasAccount ? values.email?.trim() : undefined,
         phoneNumber: values.phoneNumber?.trim() || null,
         role: values.role,
       });
@@ -275,16 +280,22 @@ export default function ProfileView({
                       <Space direction="vertical" size={4}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <MailOutlined style={{ color: '#1890ff', fontSize: '14px' }} />
-                          <Text
-                            copyable={{ 
-                              text: employee.email, 
-                              tooltips: ["Copiar", "Copiado!"], 
-                              icon: <CopyOutlined style={{ fontSize: '12px' }} /> 
-                            }}
-                            style={{ fontSize: '14px' }}
-                          >
-                            {employee.email}
-                          </Text>
+                          {employee.email ? (
+                            <Text
+                              copyable={{
+                                text: employee.email,
+                                tooltips: ["Copiar", "Copiado!"],
+                                icon: <CopyOutlined style={{ fontSize: '12px' }} />
+                              }}
+                              style={{ fontSize: '14px' }}
+                            >
+                              {employee.email}
+                            </Text>
+                          ) : (
+                            <Text type="secondary" style={{ fontSize: '14px' }}>
+                              {t('employees.noAccount')}
+                            </Text>
+                          )}
                         </div>
 
                         {employee.phoneNumber && (
@@ -345,7 +356,7 @@ export default function ProfileView({
                     </Form.Item>
                   </Col>
 
-                  <Col xs={24} md={12}>
+                  {hasAccount && <Col xs={24} md={12}>
                     <Form.Item
                       name="email"
                       label={
@@ -362,7 +373,7 @@ export default function ProfileView({
                         style={{ borderRadius: '6px' }}
                       />
                     </Form.Item>
-                  </Col>
+                  </Col>}
 
                   <Col xs={24} md={12}>
                     <Form.Item
@@ -379,7 +390,18 @@ export default function ProfileView({
                         placeholder={t('profileView.profilePlaceholder')}
                         size="large"
                         style={{ borderRadius: '6px' }}
-                        options={[
+                        disabled={isSiteManager}
+                        options={isSiteManager ? [
+                          {
+                            value: "SITE_MANAGER",
+                            label: (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <ToolOutlined style={{ color: '#fa8c16' }} />
+                                <span>{t('profile.roles.site_manager')}</span>
+                              </div>
+                            )
+                          },
+                        ] : [
                           {
                             value: "ADMIN",
                             label: (

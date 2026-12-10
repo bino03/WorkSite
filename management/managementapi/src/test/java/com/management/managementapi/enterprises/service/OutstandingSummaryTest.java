@@ -134,6 +134,6 @@ class OutstandingSummaryTest {
 
     private static InvoicePaymentSummaryDTO payment(String amount) {
         return new InvoicePaymentSummaryDTO(UUID.randomUUID(), null, null, new BigDecimal(amount),
-                new BigDecimal(amount), null, null, null, null, null, null, null, List.of());
+                new BigDecimal(amount), null, null, null, null, null, null, null, List.of(), false);
     }
 }

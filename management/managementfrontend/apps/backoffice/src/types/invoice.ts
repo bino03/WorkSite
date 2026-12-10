@@ -53,6 +53,8 @@ export interface InvoicePaymentSummary {
   registeredByName: string | null;
   registeredAt: string;
   alsoCovers: string[];
+  /** Criado por uma folha de caixa: não se anula aqui (CASH_011), desassocia-se na folha. */
+  fromCashSheet: boolean;
 }
 
 /**

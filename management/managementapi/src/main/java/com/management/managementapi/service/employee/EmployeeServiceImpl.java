@@ -109,9 +109,23 @@ public class EmployeeServiceImpl implements EmployeeService {
         }
     }
 
-    private String orderByCreatedAt(String dir) {
-        String d = (dir == null) ? "desc" : dir.trim().toLowerCase(Locale.ROOT);
-        return d.equals("asc") ? " order by p.created_at asc " : " order by p.created_at desc ";
+    /**
+     * Colunas por que a lista de contas se pode ordenar. O `sortBy` vem do cliente e entra
+     * no SQL, por isso só passa o que está aqui; outro valor cai em `createdAt`.
+     */
+    private static final Map<String, String> SORT_COLUMNS = Map.of(
+            "createdAt", "p.created_at",
+            "name", "lower(p.name)",
+            "email", "lower(u.email)",
+            "phoneNumber", "p.phone_number",
+            "role", "p.role::text",
+            "status", "p.account_status::text");
+
+    private String orderBy(@Nullable String sortBy, @Nullable String dir) {
+        String column = SORT_COLUMNS.getOrDefault(sortBy == null ? "createdAt" : sortBy.trim(), "p.created_at");
+        String d = (dir != null && dir.trim().equalsIgnoreCase("asc")) ? "asc" : "desc";
+        // nulls last (contas sem email/telefone ao fundo) e p.id para a paginação ser estável
+        return " order by " + column + " " + d + " nulls last, p.id ";
     }
 
     // ---------- Queries
@@ -131,7 +145,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Override
     @Transactional(readOnly = true)
     public Page<EmployeeResponseDTO> search(@Nullable String q, @Nullable String role, @Nullable String status,
-                                            Pageable pageable, @Nullable String createdAtSortDir) {
+                                            Pageable pageable, @Nullable String sortBy, @Nullable String sortDir) {
 
         StringBuilder sql = new StringBuilder(baseSelect());
         MapSqlParameterSource params = new MapSqlParameterSource();
@@ -143,7 +157,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         long total = totalRaw != null ? totalRaw : 0L;
 
         // paginação
-        sql.append(orderByCreatedAt(createdAtSortDir));
+        sql.append(orderBy(sortBy, sortDir));
         sql.append(" offset :offset limit :limit ");
         params.addValue("offset", (long) pageable.getPageNumber() * pageable.getPageSize());
         params.addValue("limit", pageable.getPageSize());
@@ -162,6 +176,7 @@ public class EmployeeServiceImpl implements EmployeeService {
             from worksite.profile p
             left join auth.users u on u.id = p.auth_user_id
             where p.account_status != 'deleted'
+              and p.role::text <> 'SITE_MANAGER'
             order by p.name asc
             """;
 
@@ -173,19 +188,41 @@ public class EmployeeServiceImpl implements EmployeeService {
         ));
     }
 
+    @Override
+    public EmployeeResponseDTO createSiteManager(SiteManagerCreateRequestDTO dto) {
+        // Sem auth_user_id de propósito: o gestor ainda não entra na app. Quando entrar, liga-se
+        // a conta a este perfil em vez de criar outro (notes/roadmap/folha-de-caixa.md).
+        UUID id = jdbc.queryForObject("""
+            insert into worksite.profile (name, phone_number, role)
+            values (:name, :phone, cast('SITE_MANAGER' as worksite.role_enum))
+            returning id
+            """,
+            new MapSqlParameterSource()
+                    .addValue("name", dto.name().trim())
+                    .addValue("phone", blankToNull(dto.phoneNumber())),
+            UUID.class);
+
+        return getById(Objects.requireNonNull(id, "insert profile returning id"));
+    }
+
+    private static @Nullable String blankToNull(@Nullable String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     @Transactional
     @Override
     public EmployeeResponseDTO update(UUID id, EmployeeUpdateRequestDTO dto) {
 
         // 1) buscar auth_user_id e email atual (para decidir se é preciso alterar o email)
         var row = jdbc.queryForObject("""
-            select p.auth_user_id, u.email
+            select p.auth_user_id, u.email, p.role::text as role
               from worksite.profile p
               left join auth.users u on u.id = p.auth_user_id
              where p.id = :id
         """,
         new MapSqlParameterSource("id", id),
-        (rs, i) -> new Object[] { rs.getObject("auth_user_id", java.util.UUID.class), rs.getString("email") });
+        (rs, i) -> new Object[] {
+                rs.getObject("auth_user_id", java.util.UUID.class), rs.getString("email"), rs.getString("role") });
 
         if (row == null) {
             throw new NotFoundException("Funcionário não encontrado: " + id);
@@ -193,6 +230,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 
         UUID authUserId = (UUID) row[0];
         String currentEmail = (String) row[1];
+        SiteManagerRoleGuard.requireRoleChangeAllowed((String) row[2], dto.role());
 
         // 2) se o DTO trouxer email e for diferente do atual, chama o profileService.updateEmail
         if (dto.email() != null && !dto.email().equalsIgnoreCase(currentEmail)) {
@@ -227,6 +265,16 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public EmployeeResponseDTO updateRole(UUID id, EmployeeRolePatchRequestDTO dto) {
+        String currentRole;
+        try {
+            currentRole = jdbc.queryForObject(
+                    "select role::text from worksite.profile where id = :id",
+                    new MapSqlParameterSource("id", id), String.class);
+        } catch (EmptyResultDataAccessException ex) {
+            throw new NotFoundException("Funcionário não encontrado: " + id);
+        }
+        SiteManagerRoleGuard.requireRoleChangeAllowed(currentRole, dto.role());
+
         var params = new MapSqlParameterSource()
                 .addValue("id", id)
                 .addValue("role", dto.role());

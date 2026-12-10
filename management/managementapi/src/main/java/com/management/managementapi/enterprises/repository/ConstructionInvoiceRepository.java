@@ -403,6 +403,24 @@ public interface ConstructionInvoiceRepository extends JpaRepository<Constructio
     List<ConstructionInvoice> findReceiptCandidates(@Param("supplierNif") String supplierNif,
                                                     @Param("includeTest") boolean includeTest);
 
+    /**
+     * Candidatas a uma despesa da folha de caixa: faturas (sem NC) sem nenhum pagamento e não
+     * ligadas a outra despesa, com total ≥ ao valor (o líquido = total − NC nunca passa o total;
+     * a igualdade exata ao líquido filtra-a o serviço). Em todas as obras e âmbitos — a fatura
+     * pode ainda não ter obra.
+     */
+    @Query("""
+            select i from ConstructionInvoice i
+            left join fetch i.enterprise e
+            left join fetch i.budget b
+            where i.relatedInvoiceId is null
+              and i.totalAmount >= :amount
+              and not exists (select 1 from InvoicePayment p where p.invoice = i)
+              and not exists (select 1 from CashSheetLine l where l.invoiceId = i.id)
+            order by i.invoiceDate desc nulls last
+            """)
+    List<ConstructionInvoice> findCashSheetCandidates(@Param("amount") java.math.BigDecimal amount);
+
     /** As notas de crédito de uma página inteira de faturas, numa query. */
     @Query("select i from ConstructionInvoice i where i.relatedInvoiceId in :invoiceIds")
     List<ConstructionInvoice> findCreditNotesForAll(@Param("invoiceIds") Collection<UUID> invoiceIds);

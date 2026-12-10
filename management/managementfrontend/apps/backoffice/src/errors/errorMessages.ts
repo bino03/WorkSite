@@ -183,6 +183,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   'USER_033': 'O utilizador não pode ser eliminado (já foi eliminado ou não existe).',
   'USER_034': 'Este email já está registado.',
   'USER_035': 'O telefone indicado é inválido.',
+  'USER_037': 'A função Gestor de obra só se dá ao criar um gestor de obra (Equipa → Gestor de obra), e não se muda.',
   'USER_040': 'Esta conta está inativa.',
   'USER_041': 'Esta conta está bloqueada. Contacte o suporte.',
   'USER_042': 'Esta conta foi eliminada.',
@@ -386,6 +387,21 @@ export const ERROR_MESSAGES: Record<string, string> = {
   'RECEIPT_003': 'Já existe um recibo deste fornecedor com este número.',
   'RECEIPT_004': 'Escolha pelo menos uma fatura para o recibo.',
   'RECEIPT_005': 'Uma nota de crédito não se liga a um recibo.',
+
+  // ── Folha de caixa do gestor de obra (cashsheet/) ─────────────────────────
+  'CASH_001': 'Este gestor já tem uma folha de caixa aberta — feche-a antes de abrir outra.',
+  'CASH_002': 'Folha de caixa não encontrada.',
+  'CASH_003': 'A folha de caixa está fechada — reabra-a para mudar despesas ou entradas.',
+  'CASH_004': 'Despesa não encontrada nesta folha.',
+  'CASH_005': 'Esta pessoa não é um gestor de obra.',
+  'CASH_006': 'O valor da fatura não é igual ao da despesa (ou a despesa tem fatura — desassocie-a antes de mudar o valor).',
+  'CASH_007': 'A fatura já tem pagamentos registados.',
+  'CASH_009': 'A fatura já está associada a outra despesa (ou esta despesa já tem fatura).',
+  'CASH_010': 'Só se reabre a última folha do gestor.',
+  'CASH_011': 'Este pagamento foi feito pela folha de caixa — desassocie a fatura na folha.',
+  'CASH_012': 'Entrada de dinheiro não encontrada nesta folha.',
+  'CASH_013': 'Esta obra tem vários lotes — escolha o lote.',
+  'CASH_014': 'O transporte só se muda na primeira folha do gestor.',
 
   // ── Tarefas ────────────────────────────────────────────────────────────────
   'TASK_001': 'Tarefa não encontrada. Pode ter sido removida.',

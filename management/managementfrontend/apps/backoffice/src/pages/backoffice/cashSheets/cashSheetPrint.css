@@ -1,0 +1,129 @@
+/*
+ * A folha de despesas impressa (A4), igual ao papel da Vilatro. Tudo debaixo de `.cash-print` para
+ * não tocar no resto da app. A preto e branco de propósito: é papel, não ecrã — `currentColor`
+ * nas linhas para não inventar cores.
+ */
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+.cash-print {
+  max-width: 186mm; /* A4 menos as margens */
+  margin: 0 auto;
+  padding: 20px 0 40px;
+  font-size: 11pt;
+  color: var(--ind-color-text);
+  background: var(--ind-color-surface);
+}
+
+.cash-print-toolbar {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}
+
+.cash-print-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  border-bottom: 2px solid currentColor;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+}
+
+.cash-print-brand {
+  font-family: var(--ind-font-heading);
+  font-size: 20pt;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.cash-print-title {
+  font-family: var(--ind-font-heading);
+  font-size: 15pt;
+  font-weight: 700;
+  text-align: right;
+}
+
+.cash-print-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 24px;
+  margin-bottom: 12px;
+}
+
+.cash-print table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cash-print th,
+.cash-print td {
+  border: 1px solid currentColor;
+  padding: 3px 6px;
+  vertical-align: top;
+  text-align: left;
+}
+
+.cash-print th {
+  font-weight: 700;
+}
+
+.cash-print .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* A tabela continua na página seguinte com o cabeçalho repetido, sem cortar linhas. */
+.cash-print thead {
+  display: table-header-group;
+}
+
+.cash-print tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.cash-print-totals {
+  margin: 8px 0 14px auto;
+  width: 60%;
+}
+
+.cash-print-totals td:first-child {
+  font-weight: 700;
+}
+
+.cash-print-section {
+  font-weight: 700;
+  margin: 14px 0 4px;
+  break-after: avoid;
+}
+
+.cash-print-signatures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 28px;
+  break-inside: avoid;
+}
+
+.cash-print-sign-line {
+  border-bottom: 1px solid currentColor;
+  height: 28px;
+  margin-bottom: 4px;
+}
+
+@media print {
+  .cash-print-toolbar {
+    display: none;
+  }
+
+  .cash-print {
+    max-width: none;
+    padding: 0;
+    color: black;
+    background: white;
+  }
+}

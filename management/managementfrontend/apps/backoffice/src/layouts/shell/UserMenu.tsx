@@ -2,8 +2,10 @@ import { useState } from "react";
 import { Dropdown } from "antd";
 import type { MenuProps } from "antd";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 import {
   CloudDownloadOutlined,
+  DollarOutlined,
   GlobalOutlined,
   LogoutOutlined,
   MailOutlined,
@@ -35,6 +37,7 @@ export function UserMenu() {
   const { isAdmin } = useAuth();
   const { t, i18n } = useTranslation();
   const confirm = useConfirm();
+  const navigate = useNavigate();
   const [isProfileDrawerOpen, setIsProfileDrawerOpen] = useState(false);
   const [isSuppliersDrawerOpen, setIsSuppliersDrawerOpen] = useState(false);
   const [isEmailProvidersDrawerOpen, setIsEmailProvidersDrawerOpen] = useState(false);
@@ -91,6 +94,13 @@ export function UserMenu() {
                 icon: <CloudDownloadOutlined />,
                 label: "Backups",
                 onClick: () => setIsBackupsDrawerOpen(true),
+              },
+              // A página das folhas de despesas dos gestores de obra — só ADMIN, como o /cash-sheets.
+              {
+                key: "cash-sheets",
+                icon: <DollarOutlined />,
+                label: "Folhas de caixa",
+                onClick: () => navigate("/backoffice/cash-sheets"),
               },
             ]
           : []),

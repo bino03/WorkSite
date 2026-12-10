@@ -3,6 +3,7 @@ package com.management.managementapi.enterprises.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.management.managementapi.dto.activity.ActivityLogCreateDTO;
+import com.management.managementapi.cashsheet.repository.CashSheetLineRepository;
 import com.management.managementapi.config.CacheConfig;
 import com.management.managementapi.dto.error.ErrorCode;
 import com.management.managementapi.enterprises.dto.invoice.request.ConstructionInvoiceUpsertDTO;
@@ -153,6 +154,8 @@ public class ConstructionInvoiceService {
     private final ObjectMapper objectMapper;
     /** Só para o filtro "carregada em": um dia de calendário é o de Lisboa, não o de UTC. */
     private final AttendanceZone zone;
+    /** Apagar uma fatura paga por uma folha de caixa apaga esse pagamento e desassocia a linha. */
+    private final CashSheetLineRepository cashSheetLineRepository;
 
     // ── carregar ──────────────────────────────────────────────
 
@@ -1989,6 +1992,17 @@ public class ConstructionInvoiceService {
     @CacheEvict(cacheNames = CacheConfig.BUDGET_TREE, allEntries = true)
     public void delete(UUID id) {
         ConstructionInvoice invoice = getById(id);
+        // Paga por uma folha de caixa: o pagamento era só desta fatura e sai com ela; a despesa da
+        // folha fica, sem fatura (decisão de 2026-12-09, notes/roadmap/folha-de-caixa.md).
+        cashSheetLineRepository.findByInvoiceId(id).ifPresent(line -> {
+            UUID paymentId = line.getPaymentId();
+            line.setInvoiceId(null);
+            line.setPaymentId(null);
+            cashSheetLineRepository.save(line);
+            if (paymentId != null) {
+                paymentService.deleteForCashSheet(paymentId);
+            }
+        });
         deleteDocuments(invoice);
         // A despesa vai atrás por FK cascade: um valor no orçamento sem
         // documento que o justifique não serviria a ninguém.

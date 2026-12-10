@@ -27,5 +27,11 @@ public record InvoicePaymentSummaryDTO(
         UUID registeredBy,
         String registeredByName,
         OffsetDateTime registeredAt,
-        List<String> alsoCovers
+        List<String> alsoCovers,
+        /**
+         * Nasceu de uma folha de caixa (a fatura foi associada a uma despesa do gestor). Não se
+         * anula aqui — o DELETE recusa com CASH_011; desassocia-se na folha. A etiqueta da folha
+         * está em {@code reference} ("Folha de caixa PG 2026/03").
+         */
+        boolean fromCashSheet
 ) {}

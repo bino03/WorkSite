@@ -16,7 +16,8 @@
     "roles": {
       "admin": "Administrator",
       "employee": "Employee",
-      "accountant": "Accountant"
+      "accountant": "Accountant",
+      "site_manager": "Site manager"
     }
   },
   "logout": {
@@ -334,10 +335,12 @@
       "ADMIN": "Administrator",
       "EMPLOYEE": "Employee",
       "ACCOUNTANT": "Accountant",
+      "SITE_MANAGER": "Site manager",
       "all": "All",
       "admins": "Administrators",
       "employees": "Employees",
-      "accountants": "Accountants"
+      "accountants": "Accountants",
+      "siteManagers": "Site managers"
     },
     "status": {
       "unlocked": "Active",
@@ -346,6 +349,10 @@
     },
     "blockedOnly": "Blocked Accounts",
     "addAccount": "Add Account",
+    "addSiteManager": "Site manager",
+    "addSiteManagerTooltip": "Create a site manager (no app account) for cash sheets",
+    "siteManagerCreated": "Site manager created",
+    "noAccount": "No account",
     "viewInvites": "View sent invites",
     "viewProfile": "View profile",
     "deleteAccount": "Delete account",
@@ -3612,6 +3619,7 @@
       "notApprovedCountWarning": "{{count}} of the selected invoices have not been approved for payment yet. You can still pay them.",
       "registeredBy": "Registered by {{name}} on {{date}}",
       "alsoCovers": "together with {{list}}",
+      "fromCashSheet": "Cash sheet",
       "success": "Payment registered.",
       "cancelSuccess": "Payment undone."
     },

@@ -12,6 +12,7 @@ public enum EntityType {
     TASK("task"),
     PAYMENT("payment"),
     SUPPLIER_RECEIPT("supplier_receipt"),
+    CASH_SHEET("cash_sheet"),
     INVOICE_INCIDENT("invoice_incident"),
     ABSENCE("absence"),
     HOLIDAY("holiday"),
