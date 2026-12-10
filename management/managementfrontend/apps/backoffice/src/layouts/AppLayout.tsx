@@ -20,6 +20,7 @@ import {
 } from "@ant-design/icons";
 import { GlobalInvoiceSearchModal } from "@/components/invoices/GlobalInvoiceSearchModal";
 import EnterpriseQuickMenu from "@/components/enterprise/EnterpriseQuickMenu";
+import { prefetchQuickMenuEnterprises } from "@/services/enterpriseService";
 import { ShellHeader } from "./shell/ShellHeader";
 import { navButtonStyle, navLinkStyle } from "./shell/navStyles";
 import { rememberSpace } from "./shell/spaces";
@@ -59,6 +60,11 @@ export default function AppLayout() {
     setQuickMenuAt({ x: rect.left, y: rect.bottom + 8 });
   };
   useEffect(() => setQuickMenuAt(null), [pathname]);
+  // Pede as obras do menu rápido ao carregar o espaço, para o botão direito abrir sem
+  // esperar (o pedido é pesado: a lista calcula o total do orçamento de cada obra).
+  useEffect(() => {
+    if (managesWorks) prefetchQuickMenuEnterprises();
+  }, [managesWorks]);
 
   // Ctrl+K (⌘K no Mac) abre a pesquisa global de faturas de qualquer página do espaço.
   useEffect(() => {

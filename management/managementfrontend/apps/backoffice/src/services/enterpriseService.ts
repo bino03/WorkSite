@@ -243,6 +243,33 @@ export async function listQuickMenuEnterprises(limit = 5): Promise<QuickMenuEnte
     .map((e) => ({ id: e.id, name: e.name, status: e.status, city: e.location?.city ?? null }));
 }
 
+/**
+ * Última lista do menu rápido, para ele abrir sem esperar. O `AppLayout` pede-a ao
+ * carregar o espaço Obras (`prefetchQuickMenuEnterprises`) e o menu, ao abrir, mostra-a
+ * logo e atualiza-a em segundo plano. Vive só em memória: um F5 volta a pedi-la.
+ */
+let quickMenuCache: QuickMenuEnterprise[] | null = null;
+let quickMenuInFlight: Promise<QuickMenuEnterprise[]> | null = null;
+
+export function getCachedQuickMenuEnterprises(): QuickMenuEnterprise[] | null {
+  return quickMenuCache;
+}
+
+/** Pede a lista e guarda-a; dois pedidos ao mesmo tempo partilham a mesma resposta. */
+export function refreshQuickMenuEnterprises(): Promise<QuickMenuEnterprise[]> {
+  if (!quickMenuInFlight) {
+    quickMenuInFlight = listQuickMenuEnterprises(5)
+      .then((list) => { quickMenuCache = list; return list; })
+      .finally(() => { quickMenuInFlight = null; });
+  }
+  return quickMenuInFlight;
+}
+
+/** Para o arranque do espaço: falha em silêncio — o menu volta a tentar ao abrir. */
+export function prefetchQuickMenuEnterprises(): void {
+  refreshQuickMenuEnterprises().catch(() => undefined);
+}
+
 export interface BackupEnterpriseOption {
   id: string;
   name: string;
@@ -251,7 +278,7 @@ export interface BackupEnterpriseOption {
 }
 
 /**
- * Todos os projetos, para o seletor dos backups. Pede tudo de uma vez e não usa o
+ * Todos os projetos com os lotes vivos, para os seletores dos backups e da folha de caixa. Pede tudo de uma vez e não usa o
  * `size = 10` de `searchEnterprises`, que cortava obras em silêncio.
  */
 export async function listEnterprisesForBackup(): Promise<BackupEnterpriseOption[]> {

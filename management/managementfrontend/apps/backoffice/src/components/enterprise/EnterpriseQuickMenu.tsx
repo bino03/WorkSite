@@ -15,7 +15,11 @@ import {
   DownloadOutlined,
   EnvironmentOutlined,
 } from '@ant-design/icons';
-import { listQuickMenuEnterprises, type QuickMenuEnterprise } from '@/services/enterpriseService';
+import {
+  getCachedQuickMenuEnterprises,
+  refreshQuickMenuEnterprises,
+  type QuickMenuEnterprise,
+} from '@/services/enterpriseService';
 import EnterpriseViewDrawer from '@/components/enterprise/EnterpriseViewDrawer';
 import { BudgetExportModal } from '@/components/budget/BudgetExportModal';
 
@@ -53,16 +57,19 @@ const EnterpriseQuickMenu: React.FC<Props> = ({ anchor, onClose, canClassify }) 
   const [exportId, setExportId] = useState<string | null>(null);
   const visible = anchor !== null;
 
-  // Lista fresca a cada abertura — o estado de uma obra muda noutras páginas.
+  // Abre logo com a lista guardada (o AppLayout pede-a ao carregar) e atualiza-a em
+  // segundo plano — o estado de uma obra muda noutras páginas. Só mostra o spinner se
+  // ainda não houver nenhuma, e só mostra erro se não houver nada para mostrar.
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
-    setItems(null);
+    const cached = getCachedQuickMenuEnterprises();
+    setItems(cached);
     setError(false);
     setHovered(0);
-    listQuickMenuEnterprises(5)
+    refreshQuickMenuEnterprises()
       .then((list) => { if (!cancelled) setItems(list); })
-      .catch(() => { if (!cancelled) setError(true); });
+      .catch(() => { if (!cancelled && !cached) setError(true); });
     return () => { cancelled = true; };
   }, [visible]);
 
