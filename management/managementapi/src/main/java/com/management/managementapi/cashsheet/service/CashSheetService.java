@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.data.domain.PageRequest;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +27,7 @@ import com.management.managementapi.cashsheet.dto.CashSheetLineDTO;
 import com.management.managementapi.cashsheet.dto.CashSheetLineRequestDTO;
 import com.management.managementapi.cashsheet.dto.CashSheetLinkInvoiceRequestDTO;
 import com.management.managementapi.cashsheet.dto.CashSheetPatchRequestDTO;
+import com.management.managementapi.cashsheet.dto.CashSheetRecentInvoiceDTO;
 import com.management.managementapi.cashsheet.dto.CashSheetSummaryDTO;
 import com.management.managementapi.cashsheet.dto.CashSheetTopUpDTO;
 import com.management.managementapi.cashsheet.dto.CashSheetTopUpRequestDTO;
@@ -194,6 +196,7 @@ public class CashSheetService {
 
     // ── despesas ──────────────────────────────────────────────
 
+    /** Com {@code invoiceId}, a despesa nasce já associada — e a fatura paga — na mesma transação. */
     public CashSheetDetailDTO addLine(UUID sheetId, CashSheetLineRequestDTO dto) {
         CashSheet sheet = sheetOf(sheetId);
         requireOpen(sheet);
@@ -202,6 +205,9 @@ public class CashSheetService {
         line.setRegisteredBy(authContext.currentProfileId().orElse(null));
         apply(line, dto);
         lines.save(line);
+        if (dto.invoiceId() != null) {
+            link(sheet, line, dto.invoiceId());
+        }
         return detail(sheet);
     }
 
@@ -272,6 +278,43 @@ public class CashSheetService {
                 .toList();
     }
 
+    /** Quantas das últimas faturas se mostram ao lançar uma despesa. */
+    static final int MAX_RECENT = 20;
+
+    /**
+     * As últimas faturas carregadas que ainda se podem associar a uma despesa nova (sem pagamentos,
+     * não ligadas a outra). Ao contrário das candidatas, não há valor com que comparar: é a fatura
+     * que preenche a despesa. Pede-se mais do que se mostra porque as anuladas por NC caem aqui.
+     */
+    @Transactional(readOnly = true)
+    public List<CashSheetRecentInvoiceDTO> recentInvoices() {
+        List<ConstructionInvoice> found = invoices.findRecentForCashSheet(PageRequest.of(0, MAX_RECENT * 2)).stream()
+                .filter(invoice -> invoice.getDocumentType() != ConstructionInvoice.DocumentType.CREDIT_NOTE)
+                .toList();
+        Map<UUID, BigDecimal> net = payments.netAmounts(found);
+        return found.stream()
+                .filter(invoice -> net.containsKey(invoice.getId()) && net.get(invoice.getId()).signum() > 0)
+                .limit(MAX_RECENT)
+                .map(invoice -> {
+                    Enterprise enterprise = invoice.getEnterprise();
+                    ConstructionBudget lot = invoice.getBudget();
+                    boolean liveLot = lot != null && lot.getDeletedAt() == null;
+                    return new CashSheetRecentInvoiceDTO(
+                            invoice.getId(),
+                            invoice.getInvoiceNumber(),
+                            invoice.getInvoiceDate(),
+                            invoice.getSupplierName(),
+                            invoice.getDescription(),
+                            invoice.getScope(),
+                            enterprise != null ? enterprise.getId() : null,
+                            enterprise != null ? enterprise.getName() : null,
+                            liveLot ? lot.getId() : null,
+                            liveLot ? lot.getName() : null,
+                            net.get(invoice.getId()));
+                })
+                .toList();
+    }
+
     /**
      * Associa a fatura à despesa e paga-a: um pagamento em numerário, na data da despesa, com a
      * etiqueta da folha na referência e o gestor nas notas. Funciona com a folha fechada — a fatura
@@ -280,11 +323,16 @@ public class CashSheetService {
     public CashSheetDetailDTO linkInvoice(UUID sheetId, UUID lineId, CashSheetLinkInvoiceRequestDTO dto) {
         CashSheet sheet = sheetOf(sheetId);
         CashSheetLine line = lineOf(sheetId, lineId);
+        link(sheet, line, dto.invoiceId());
+        return detail(sheet);
+    }
+
+    private void link(CashSheet sheet, CashSheetLine line, UUID invoiceId) {
         if (line.getInvoiceId() != null) {
             throw new BusinessException(ErrorCode.CASH_INVOICE_ALREADY_LINKED,
                     "A despesa já tem uma fatura associada — desassocia-a primeiro");
         }
-        ConstructionInvoice invoice = invoices.findById(dto.invoiceId())
+        ConstructionInvoice invoice = invoices.findById(invoiceId)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.INVOICE_NOT_FOUND));
         if (lines.findByInvoiceId(invoice.getId()).isPresent()) {
             throw new BusinessException(ErrorCode.CASH_INVOICE_ALREADY_LINKED);
@@ -304,7 +352,6 @@ public class CashSheetService {
         line.setInvoiceId(invoice.getId());
         line.setPaymentId(payment.getId());
         lines.save(line);
-        return detail(sheet);
     }
 
     /** Desassocia: apaga o pagamento que a associação criou e a fatura volta a por pagar. */
@@ -533,7 +580,16 @@ public class CashSheetService {
             UUID enterpriseId = line.getEnterpriseId();
             ConstructionInvoice invoice = line.getInvoiceId() != null ? invoiceById.get(line.getInvoiceId()) : null;
             UUID invoiceEnterpriseId = invoice != null ? invoice.getEnterpriseId() : null;
-            UUID invoiceBudgetId = invoice != null && invoice.getBudget() != null ? invoice.getBudget().getId() : null;
+            UUID invoiceBudgetId = invoice != null ? invoice.getBudgetId() : null;
+            // O que a fatura ainda não sabe, diz a despesa: a obra de uma por identificar, e o lote
+            // de uma que só tem obra. Uma fatura da empresa continua a ser da empresa.
+            if (invoice != null && invoice.getScope() == ConstructionInvoice.Scope.UNIDENTIFIED) {
+                invoiceEnterpriseId = enterpriseId;
+                invoiceBudgetId = line.getBudgetId();
+            } else if (invoiceEnterpriseId != null && invoiceBudgetId == null
+                    && invoiceEnterpriseId.equals(enterpriseId)) {
+                invoiceBudgetId = line.getBudgetId();
+            }
             result.add(new CashSheetLineDTO(
                     line.getId(),
                     line.getSpentOn(),

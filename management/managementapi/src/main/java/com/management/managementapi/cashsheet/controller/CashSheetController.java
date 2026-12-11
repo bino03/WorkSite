@@ -25,6 +25,7 @@ import com.management.managementapi.cashsheet.dto.CashSheetInvoiceCandidateDTO;
 import com.management.managementapi.cashsheet.dto.CashSheetLineRequestDTO;
 import com.management.managementapi.cashsheet.dto.CashSheetLinkInvoiceRequestDTO;
 import com.management.managementapi.cashsheet.dto.CashSheetPatchRequestDTO;
+import com.management.managementapi.cashsheet.dto.CashSheetRecentInvoiceDTO;
 import com.management.managementapi.cashsheet.dto.CashSheetSummaryDTO;
 import com.management.managementapi.cashsheet.dto.CashSheetTopUpRequestDTO;
 import com.management.managementapi.cashsheet.model.CashSheetStatus;
@@ -129,6 +130,13 @@ public class CashSheetController {
     }
 
     // ── a fatura da despesa ───────────────────────────────────
+
+    /** As últimas faturas carregadas que se podem associar a uma despesa nova, de qualquer folha. */
+    @GetMapping("/recent-invoices")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<CashSheetRecentInvoiceDTO> recentInvoices() {
+        return service.recentInvoices();
+    }
 
     @GetMapping("/{id}/lines/{lineId}/invoice-candidates")
     @PreAuthorize("hasRole('ADMIN')")

@@ -351,11 +351,11 @@ class CashSheetServiceTest {
     }
 
     private static CashSheetLineRequestDTO companyLine(String amount) {
-        return new CashSheetLineRequestDTO(LocalDate.now(), "Software Vilatro", null, null, new BigDecimal(amount));
+        return new CashSheetLineRequestDTO(LocalDate.now(), "Software Vilatro", null, null, new BigDecimal(amount), null);
     }
 
     private static CashSheetLineRequestDTO projectLine(UUID budgetId) {
-        return new CashSheetLineRequestDTO(LocalDate.now(), "Presença PSP", ENTERPRISE_ID, budgetId, new BigDecimal("55.21"));
+        return new CashSheetLineRequestDTO(LocalDate.now(), "Presença PSP", ENTERPRISE_ID, budgetId, new BigDecimal("55.21"), null);
     }
 
     private static Profile profile(UUID id, String name, ProfileRole role) {

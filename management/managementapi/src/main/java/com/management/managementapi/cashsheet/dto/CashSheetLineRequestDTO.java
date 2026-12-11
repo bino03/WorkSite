@@ -22,5 +22,7 @@ public record CashSheetLineRequestDTO(
         UUID budgetId,
         @NotNull(message = "O valor é obrigatório")
         @Positive(message = "O valor tem de ser positivo")
-        @Digits(integer = 12, fraction = 2, message = "Valor inválido") BigDecimal amount
+        @Digits(integer = 12, fraction = 2, message = "Valor inválido") BigDecimal amount,
+        /** Só ao criar: associa logo esta fatura (e paga-a). Na edição é ignorado. */
+        UUID invoiceId
 ) {}

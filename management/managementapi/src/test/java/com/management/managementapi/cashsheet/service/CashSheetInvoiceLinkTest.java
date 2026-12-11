@@ -4,6 +4,7 @@ import com.management.managementapi.cashsheet.dto.CashSheetDetailDTO;
 import com.management.managementapi.cashsheet.dto.CashSheetInvoiceCandidateDTO;
 import com.management.managementapi.cashsheet.dto.CashSheetLineRequestDTO;
 import com.management.managementapi.cashsheet.dto.CashSheetLinkInvoiceRequestDTO;
+import com.management.managementapi.cashsheet.dto.CashSheetRecentInvoiceDTO;
 import com.management.managementapi.cashsheet.model.CashSheet;
 import com.management.managementapi.cashsheet.model.CashSheetLine;
 import com.management.managementapi.cashsheet.model.CashSheetStatus;
@@ -11,6 +12,7 @@ import com.management.managementapi.cashsheet.repository.CashSheetLineRepository
 import com.management.managementapi.cashsheet.repository.CashSheetRepository;
 import com.management.managementapi.cashsheet.repository.CashSheetTopUpRepository;
 import com.management.managementapi.dto.error.ErrorCode;
+import com.management.managementapi.enterprises.model.ConstructionBudget;
 import com.management.managementapi.enterprises.model.ConstructionInvoice;
 import com.management.managementapi.enterprises.model.Enterprise;
 import com.management.managementapi.enterprises.model.Payment;
@@ -41,6 +43,7 @@ import org.mockito.quality.Strictness;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -51,6 +54,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -230,11 +234,11 @@ class CashSheetInvoiceLinkTest {
         when(enterprises.existsById(ENTERPRISE_ID)).thenReturn(true);
 
         assertCode(() -> service.updateLine(sheet.getId(), line.getId(), new CashSheetLineRequestDTO(
-                line.getSpentOn(), "Presença PSP", null, null, new BigDecimal("60.00"))),
+                line.getSpentOn(), "Presença PSP", null, null, new BigDecimal("60.00"), null)),
                 ErrorCode.CASH_INVOICE_AMOUNT_MISMATCH);
 
         service.updateLine(sheet.getId(), line.getId(), new CashSheetLineRequestDTO(
-                line.getSpentOn(), "Presença PSP (2h)", null, null, new BigDecimal("55.21")));
+                line.getSpentOn(), "Presença PSP (2h)", null, null, new BigDecimal("55.21"), null));
         assertThat(line.getDescription()).isEqualTo("Presença PSP (2h)");
     }
 
@@ -291,6 +295,79 @@ class CashSheetInvoiceLinkTest {
         });
     }
 
+    // ── lançar já com a fatura ─────────────────────────────────
+
+    @Test
+    @DisplayName("lançar uma despesa com fatura associa-a e paga-a logo")
+    void addLineWithInvoice() {
+        when(enterprises.existsById(ENTERPRISE_ID)).thenReturn(true);
+
+        service.addLine(sheet.getId(), newLine("55.21"));
+
+        verify(payments).registerAllocated(anyMap(), eq(LocalDate.of(year, 10, 16)), eq("NUMERARIO"),
+                eq("Folha de caixa PG " + year + "/03"), eq("Pago por Pedro Gomes"));
+        ArgumentCaptor<CashSheetLine> saved = ArgumentCaptor.forClass(CashSheetLine.class);
+        verify(lines, atLeastOnce()).save(saved.capture());
+        assertThat(saved.getValue().getInvoiceId()).isEqualTo(invoice.getId());
+        assertThat(saved.getValue().getPaymentId()).isEqualTo(PAYMENT_ID);
+    }
+
+    @Test
+    @DisplayName("lançar com fatura de outro valor → CASH_006; numa folha fechada → não se lança")
+    void addLineWithInvoiceRefused() {
+        when(enterprises.existsById(ENTERPRISE_ID)).thenReturn(true);
+        assertCode(() -> service.addLine(sheet.getId(), newLine("60.00")), ErrorCode.CASH_INVOICE_AMOUNT_MISMATCH);
+
+        sheet.setStatus(CashSheetStatus.CLOSED);
+        assertCode(() -> service.addLine(sheet.getId(), newLine("55.21")), ErrorCode.CASH_SHEET_CLOSED);
+        verify(payments, never()).registerAllocated(anyMap(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("últimas faturas: pela ordem da query, sem NC nem anuladas, com obra e lote (só se vivo)")
+    void recentInvoices() {
+        ConstructionBudget live = lot("Lote 1");
+        ConstructionBudget deleted = lot("Lote 2");
+        deleted.setDeletedAt(OffsetDateTime.now());
+        ConstructionInvoice withLot = invoice("FT A", "10.00", ENTERPRISE_ID);
+        withLot.setBudget(live);
+        ConstructionInvoice withDeletedLot = invoice("FT B", "20.00", ENTERPRISE_ID);
+        withDeletedLot.setBudget(deleted);
+        ConstructionInvoice voided = invoice("FT C", "30.00", ENTERPRISE_ID);
+        ConstructionInvoice creditNote = invoice("NC D", "40.00", ENTERPRISE_ID);
+        creditNote.setDocumentType(ConstructionInvoice.DocumentType.CREDIT_NOTE);
+        when(invoices.findRecentForCashSheet(any())).thenReturn(List.of(withLot, withDeletedLot, voided, creditNote));
+        when(payments.netAmounts(any())).thenReturn(Map.of(
+                withLot.getId(), new BigDecimal("8.00"),
+                withDeletedLot.getId(), new BigDecimal("20.00"),
+                voided.getId(), BigDecimal.ZERO));
+
+        List<CashSheetRecentInvoiceDTO> recent = service.recentInvoices();
+
+        assertThat(recent).extracting(CashSheetRecentInvoiceDTO::invoiceNumber).containsExactly("FT A", "FT B");
+        assertThat(recent.get(0).netAmount()).isEqualByComparingTo("8.00");
+        assertThat(recent.get(0).enterpriseId()).isEqualTo(ENTERPRISE_ID);
+        assertThat(recent.get(0).budgetId()).isEqualTo(live.getId());
+        assertThat(recent.get(1).budgetId()).isNull();
+    }
+
+    @Test
+    @DisplayName("fatura por identificar: a linha mostra a obra escrita na despesa; da empresa, não")
+    void unidentifiedInvoiceFallsBackToLineProject() {
+        invoice.setEnterprise(null);
+        invoice.setScope(ConstructionInvoice.Scope.UNIDENTIFIED);
+        line.setInvoiceId(invoice.getId());
+        when(lines.findBySheetIdOrderBySpentOnAscCreatedAtAsc(sheet.getId())).thenReturn(List.of(line));
+        when(invoices.findAllById(any())).thenReturn(List.of(invoice));
+        when(enterprises.findAllById(any())).thenReturn(List.of(enterprise(ENTERPRISE_ID, "Edifício Sol")));
+        when(budgets.findByEnterpriseIdInAndDeletedAtIsNullOrderBySortOrderAsc(any())).thenReturn(List.of());
+
+        assertThat(service.get(sheet.getId()).lines().get(0).invoiceEnterpriseName()).isEqualTo("Edifício Sol");
+
+        invoice.setScope(ConstructionInvoice.Scope.COMPANY);
+        assertThat(service.get(sheet.getId()).lines().get(0).invoiceEnterpriseName()).isNull();
+    }
+
     // ── o lado dos pagamentos ──────────────────────────────────
 
     @Test
@@ -308,6 +385,18 @@ class CashSheetInvoiceLinkTest {
     }
 
     // ── auxiliares ─────────────────────────────────────────────
+
+    private CashSheetLineRequestDTO newLine(String amount) {
+        return new CashSheetLineRequestDTO(LocalDate.of(year, 10, 16), "Presença PSP", ENTERPRISE_ID, null,
+                new BigDecimal(amount), invoice.getId());
+    }
+
+    private static ConstructionBudget lot(String name) {
+        ConstructionBudget lot = new ConstructionBudget();
+        lot.setId(UUID.randomUUID());
+        lot.setName(name);
+        return lot;
+    }
 
     private ConstructionInvoice invoice(String number, String total, UUID enterpriseId) {
         ConstructionInvoice inv = new ConstructionInvoice();

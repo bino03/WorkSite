@@ -421,6 +421,23 @@ public interface ConstructionInvoiceRepository extends JpaRepository<Constructio
             """)
     List<ConstructionInvoice> findCashSheetCandidates(@Param("amount") java.math.BigDecimal amount);
 
+    /**
+     * As últimas faturas carregadas (sem NC) que ainda se podem associar a uma despesa da folha de
+     * caixa: com total, sem nenhum pagamento e não ligadas a outra despesa. Por data de
+     * carregamento, não pela data da fatura.
+     */
+    @Query("""
+            select i from ConstructionInvoice i
+            left join fetch i.enterprise e
+            left join fetch i.budget b
+            where i.relatedInvoiceId is null
+              and i.totalAmount > 0
+              and not exists (select 1 from InvoicePayment p where p.invoice = i)
+              and not exists (select 1 from CashSheetLine l where l.invoiceId = i.id)
+            order by i.createdAt desc, i.id
+            """)
+    List<ConstructionInvoice> findRecentForCashSheet(Pageable pageable);
+
     /** As notas de crédito de uma página inteira de faturas, numa query. */
     @Query("select i from ConstructionInvoice i where i.relatedInvoiceId in :invoiceIds")
     List<ConstructionInvoice> findCreditNotesForAll(@Param("invoiceIds") Collection<UUID> invoiceIds);

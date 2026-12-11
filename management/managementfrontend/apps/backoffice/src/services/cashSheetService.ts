@@ -3,6 +3,7 @@ import type {
   CashSheetDetail,
   CashSheetInvoiceCandidate,
   CashSheetLinePayload,
+  CashSheetRecentInvoice,
   CashSheetStatus,
   CashSheetSummary,
   CashSheetTopUpPayload,
@@ -63,6 +64,11 @@ export async function addCashSheetTopUp(id: string, payload: CashSheetTopUpPaylo
 
 export async function deleteCashSheetTopUp(id: string, topUpId: string): Promise<CashSheetDetail> {
   return (await api.delete(`/cash-sheets/${id}/top-ups/${topUpId}`)).data;
+}
+
+/** As últimas faturas carregadas, por pagar e sem despesa — para lançar uma despesa já com fatura. */
+export async function listRecentInvoices(): Promise<CashSheetRecentInvoice[]> {
+  return (await api.get("/cash-sheets/recent-invoices")).data;
 }
 
 export async function listInvoiceCandidates(id: string, lineId: string): Promise<CashSheetInvoiceCandidate[]> {

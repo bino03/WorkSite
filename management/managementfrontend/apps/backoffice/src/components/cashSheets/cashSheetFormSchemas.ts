@@ -6,6 +6,11 @@ import { z } from "zod";
  * ("Presença PSP (2h)", "Gasóleo 45,3 L", "Ref. nº 12/A"), sem `< > { } $` nem crases.
  */
 const FREE_TEXT = /^[\p{L}\p{N}\s.,;:!?'"ºª%&+\-/()#€]+$/u;
+
+/** Texto vindo de uma fatura, só com o que `FREE_TEXT` aceita — senão o formulário abria inválido. */
+export const toFreeText = (value: string) =>
+  value.replace(/[^\p{L}\p{N}\s.,;:!?'"ºª%&+\-/()#€]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 500);
+
 const MAX_AMOUNT = 999_999_999_999.99;
 
 const optionalText = (max: number, tooLong: string) =>

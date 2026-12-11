@@ -1,4 +1,4 @@
-import type { PaymentMethod } from "@/types/invoice";
+import type { InvoiceScope, PaymentMethod } from "@/types/invoice";
 import { formatDate } from "@/utils/formatters";
 
 /** Espelho dos DTOs de `/cash-sheets` (docs/api.md → "Folhas de caixa"). */
@@ -74,6 +74,8 @@ export interface CashSheetLinePayload {
   enterpriseId: string | null;
   budgetId: string | null;
   amount: number;
+  /** Só ao criar: associa logo a fatura e paga-a. */
+  invoiceId?: string | null;
 }
 
 export interface CashSheetTopUpPayload {
@@ -96,6 +98,29 @@ export interface CashSheetInvoiceCandidate {
   netAmount: number;
   /** Da obra da despesa — vêm primeiro. */
   sameEnterprise: boolean;
+}
+
+/** Uma das últimas faturas carregadas, para preencher uma despesa nova. */
+export interface CashSheetRecentInvoice {
+  invoiceId: string;
+  invoiceNumber: string | null;
+  invoiceDate: string | null;
+  supplierName: string | null;
+  description: string | null;
+  scope: InvoiceScope;
+  enterpriseId: string | null;
+  enterpriseName: string | null;
+  /** Nulo se a fatura não tem lote, ou se o lote foi apagado. */
+  budgetId: string | null;
+  budgetName: string | null;
+  netAmount: number;
+}
+
+/** Da empresa → "Vilatro"; por identificar → "por identificar". */
+export function recentInvoiceProjectLabel(invoice: CashSheetRecentInvoice): string {
+  return invoice.scope === "UNIDENTIFIED"
+    ? "por identificar"
+    : projectLabel(invoice.enterpriseName, invoice.budgetName);
 }
 
 /** "Obra - Lote X" quando há lote; "Vilatro" para a despesa da empresa (o que o papel escreve). */
