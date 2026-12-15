@@ -55,7 +55,12 @@ class EmployeeAccessTest {
         assertThat(allows(EMPLOYEE, endpoint(ClockController.class, "preview"))).isTrue();
         assertThat(allows(EMPLOYEE, endpoint(ClockController.class, "clock"))).isTrue();
         assertThat(allows(EMPLOYEE, endpoint(ClockController.class, "myToday"))).isTrue();
+        assertThat(allows(EMPLOYEE, endpoint(ClockController.class, "options"))).isTrue();
+        assertThat(allows(EMPLOYEE, endpoint(ClockController.class, "previewGps"))).isTrue();
+        assertThat(allows(EMPLOYEE, endpoint(ClockController.class, "clockGps"))).isTrue();
         assertThat(allows(EMPLOYEE, endpoint(ClockController.class, "generate"))).isFalse();
+        assertThat(allows(EMPLOYEE, endpoint(ClockController.class, "settings"))).isFalse();
+        assertThat(allows(EMPLOYEE, endpoint(ClockController.class, "updateSettings"))).isFalse();
 
         assertThat(allows(EMPLOYEE, endpoint(TaskController.class, "list"))).isTrue();
         assertThat(allows(EMPLOYEE, endpoint(TaskController.class, "updateStatus"))).isTrue();

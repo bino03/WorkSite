@@ -115,7 +115,7 @@ class UnassignedInvoicesWorkbookServiceTest {
     private void pay(ConstructionInvoice invoice, String amount) {
         payments.computeIfAbsent(invoice.getId(), k -> new ArrayList<>()).add(new InvoicePaymentSummaryDTO(
                 UUID.randomUUID(), LocalDate.parse("2026-09-10"), "MULTIBANCO", new BigDecimal(amount),
-                new BigDecimal(amount), null, null, null, null, null, null, null, List.of()));
+                new BigDecimal(amount), null, null, null, null, null, null, null, List.of(), false));
         paid.merge(invoice.getId(), new BigDecimal(amount), BigDecimal::add);
     }
 

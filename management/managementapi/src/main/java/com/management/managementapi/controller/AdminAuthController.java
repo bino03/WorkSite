@@ -15,6 +15,7 @@ import com.management.managementapi.repository.ProfileRepository;
 import com.management.managementapi.security.AuthContext;
 import com.management.managementapi.service.SupabaseAuthService;
 import com.management.managementapi.service.email.EmailService;
+import com.management.managementapi.service.employee.SiteManagerRoleGuard;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,6 +47,8 @@ public class AdminAuthController {
     @PostMapping("/create")
     public ResponseEntity<EmployeeResponseDTO> createEmployee(
             @Valid @RequestBody CreateEmployeeRequest req) {
+
+        SiteManagerRoleGuard.requireAccountRole(req.getRole());
 
         SupabaseAuthResponse.SupabaseUser supabaseUser =
                 supabaseAuthService.createUser(req.getEmail(), req.getPassword());
@@ -81,6 +84,8 @@ public class AdminAuthController {
      */
     @PostMapping("/invite")
     public ResponseEntity<Void> sendInvite(@Valid @RequestBody SendInviteRequest req) {
+
+        SiteManagerRoleGuard.requireAccountRole(req.getRole());
 
         if (pendingInviteRepository.existsByEmailAndStatus(req.getEmail(), PendingInvite.InviteStatus.PENDING)) {
             throw new BusinessException(ErrorCode.USER_ALREADY_EXISTS,

@@ -192,6 +192,17 @@ Files live in `docs/skills/process/`. Meta-workflow and commit conventions — n
 
 ---
 
+### [[skill-stop]]
+**Para a app que o /run arrancou — pelos IDs na mesma conversa, pelas portas (com o dono confirmado) noutra**
+
+- **File**: `docs/skills/process/skill-stop.md`
+- **Time**: ~30 s
+- **Tags**: `#process` `#local`
+- **Covers**: Ver o que escuta em 8080/5173 → parar as tarefas do /run pelo ID → confirmar as portas por fora → matar um órfão só com o caminho do projeto na linha de comando do PID ou dos pais → reportar
+- **Use when**: Parar/desligar a app, libertar as portas, ou o botão Parar da Workflow App
+
+---
+
 ### [[skill-implement-todo]]
 **Orquestra o backlog: menu → âmbito → investigação → esclarecimento → prioridade → implementação sequencial**
 
@@ -276,6 +287,7 @@ Files live in `docs/skills/process/`. Meta-workflow and commit conventions — n
 - [[skill-refine-idea]] — Amadurecer uma ideia e guardá-la no ToDo ou em `ideas.md`, sem implementar
 - [[skill-implement-todo]] — Levar o backlog (`notes/ToDo.md`) até código, reutilizando as skills acima
 - [[skill-run]] — Arrancar a app localmente (backend + Backoffice), com health check
+- [[skill-stop]] — Parar a app que o /run arrancou, sem matar o que não é do projeto
 - [[skill-verify-in-browser]] — Provar no browser real o que o `implement-todo` implementou
 - [[skill-resumir-fatura]] — Descrição por alto de uma fatura (soma das quantidades), confirmada pelo valor
 

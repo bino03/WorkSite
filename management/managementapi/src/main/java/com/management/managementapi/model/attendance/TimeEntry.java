@@ -1,5 +1,6 @@
 package com.management.managementapi.model.attendance;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 import org.hibernate.annotations.JdbcTypeCode;
@@ -67,6 +68,24 @@ public class TimeEntry extends BaseEntity {
     @Column(name = "deleted_at")
     private OffsetDateTime deletedAt;
 
+    /*
+     * Evidência de uma picagem por localização (V57): onde estava o telemóvel no
+     * instante em que picou. Todas ou nenhuma, e só com source = GPS. Imutável —
+     * uma correção do admin muda a hora ou a obra, não isto; por isso só há um
+     * setter, e não entra na time_entry_revision.
+     */
+    @Column(name = "gps_latitude", precision = 9, scale = 6)
+    private BigDecimal gpsLatitude;
+
+    @Column(name = "gps_longitude", precision = 9, scale = 6)
+    private BigDecimal gpsLongitude;
+
+    @Column(name = "gps_accuracy_m")
+    private Integer gpsAccuracyM;
+
+    @Column(name = "gps_distance_m")
+    private Integer gpsDistanceM;
+
     public Profile getProfile() { return profile; }
     public void setProfile(Profile profile) { this.profile = profile; }
 
@@ -90,4 +109,17 @@ public class TimeEntry extends BaseEntity {
 
     public OffsetDateTime getDeletedAt() { return deletedAt; }
     public void setDeletedAt(OffsetDateTime deletedAt) { this.deletedAt = deletedAt; }
+
+    public BigDecimal getGpsLatitude() { return gpsLatitude; }
+    public BigDecimal getGpsLongitude() { return gpsLongitude; }
+    public Integer getGpsAccuracyM() { return gpsAccuracyM; }
+    public Integer getGpsDistanceM() { return gpsDistanceM; }
+
+    /** As quatro de uma vez, porque a BD as quer todas ou nenhuma. */
+    public void setGpsEvidence(BigDecimal latitude, BigDecimal longitude, int accuracyM, int distanceM) {
+        this.gpsLatitude = latitude;
+        this.gpsLongitude = longitude;
+        this.gpsAccuracyM = accuracyM;
+        this.gpsDistanceM = distanceM;
+    }
 }

@@ -21,6 +21,7 @@ import {
   CrownOutlined,
   DeleteOutlined,
   UserAddOutlined,
+  ToolOutlined,
   MailOutlined,
   SearchOutlined,
   FilterOutlined,
@@ -41,6 +42,7 @@ import type { AccountStatus } from "@/services/profileService";
 import CreateEmployeeDrawer from "@/components/employees/CreateEmployeeDrawer";
 import InvitesDrawer from "@/components/invites/InvitesDrawer";
 import EmployeeContextMenu from "@/components/employees/EmployeeContextMenu";
+import { NewSiteManagerDrawer } from "@/components/cashSheets/NewSiteManagerDrawer";
 import { useConfirm } from "@/context/ConfirmDialogContext";
 
 const { Text } = Typography;
@@ -61,7 +63,7 @@ const D = {
   whisper: "var(--ind-shadow-sm)",
 };
 
-type Role = "ADMIN" | "EMPLOYEE" | "ACCOUNTANT";
+type Role = "ADMIN" | "EMPLOYEE" | "ACCOUNTANT" | "SITE_MANAGER";
 type Status = "unlocked" | "blocked" | "deleted";
 
 type PageResponse<T> = {
@@ -181,6 +183,7 @@ export default function EmployeesList() {
 
   // ABRIR DRAWER DE CONVITES
   const [invitesDrawerOpen, setInvitesDrawerOpen] = useState(false);
+  const [siteManagerOpen, setSiteManagerOpen] = useState(false);
 
   // dados/paginação
   const [data, setData] = useState<Employee[]>([]);
@@ -258,6 +261,14 @@ export default function EmployeesList() {
   const abortRef = useRef<AbortController | null>(null);
 
   // colunas -------------------------------------------------------
+  // A ordenação é do backend (lista paginada): cada coluna ordenável manda o seu
+  // dataIndex como `sortBy`, que a API só aceita de uma lista fixa.
+  const sortOrderFor = useCallback(
+    (field: string): SortOrder =>
+      sortBy === field ? (sortDir === "asc" ? "ascend" : "descend") : null,
+    [sortBy, sortDir]
+  );
+
   const columns: ColumnsType<Employee> = useMemo(
     () => [
       {
@@ -269,6 +280,8 @@ export default function EmployeesList() {
         ),
         key: "employee",
         dataIndex: "name",
+        sorter: true,
+        sortOrder: sortOrderFor("name"),
         render: (_: unknown, record) => {
           const initials = initialsFromName(record.name);
           const canNavigate = !record.me && record.status !== "deleted";
@@ -298,10 +311,11 @@ export default function EmployeesList() {
                 >
                   {record.name}
                 </div>
-                <CopyableText
-                  text={record.email}
-                  className="text-gray-500 text-sm"
-                />
+                {record.email ? (
+                  <CopyableText text={record.email} className="text-gray-500 text-sm" />
+                ) : (
+                  <span className="text-gray-500 text-sm">{t('employees.noAccount')}</span>
+                )}
               </div>
             </div>
           );
@@ -315,6 +329,8 @@ export default function EmployeesList() {
           </div>
         ),
         dataIndex: "phoneNumber",
+        sorter: true,
+        sortOrder: sortOrderFor("phoneNumber"),
         key: "phoneNumber",
         render: (val: string | null | undefined, _record: Employee) =>
           val ? (
@@ -331,6 +347,8 @@ export default function EmployeesList() {
           </div>
         ),
         dataIndex: "role",
+        sorter: true,
+        sortOrder: sortOrderFor("role"),
         key: "role",
         render: (r: Role) => (
           <span className={`ind-tag ${r === "ADMIN" ? "ind-tag-accent" : "ind-tag-neutral"}`}>
@@ -346,6 +364,8 @@ export default function EmployeesList() {
           </div>
         ),
         dataIndex: "status",
+        sorter: true,
+        sortOrder: sortOrderFor("status"),
         key: "status",
         render: (s: Status) => {
           const getStatusIcon = (status: Status) => {
@@ -385,10 +405,7 @@ export default function EmployeesList() {
         dataIndex: "createdAt",
         key: "createdAt",
         sorter: true,
-        sortOrder:
-          sortBy === "createdAt"
-            ? ((sortDir === "asc" ? "ascend" : "descend") as SortOrder)
-            : null,
+        sortOrder: sortOrderFor("createdAt"),
         render: (iso: string) => (
           <Text style={{ color: D.nearBlack, fontSize: '13px', fontWeight: 600 }}>
             {dayjs(iso).format("DD/MM/YYYY HH:mm")}
@@ -434,7 +451,7 @@ export default function EmployeesList() {
           ),
       }
     ],
-    [sortBy, sortDir, openProfile, deletingId, confirm, t]
+    [sortOrderFor, openProfile, deletingId, confirm, t]
   );
 
   // fetch ---------------------------------------------------------
@@ -574,6 +591,12 @@ export default function EmployeesList() {
             <Button icon={<MailOutlined />} onClick={() => setInvitesDrawerOpen(true)} />
           </Tooltip>
 
+          <Tooltip title={t('employees.addSiteManagerTooltip')}>
+            <Button icon={<ToolOutlined />} onClick={() => setSiteManagerOpen(true)}>
+              {t('employees.addSiteManager')}
+            </Button>
+          </Tooltip>
+
           <Button type="primary" icon={<UserAddOutlined />} onClick={() => setCreateOpen(true)}>
             {t('employees.addAccount')}
           </Button>
@@ -607,6 +630,7 @@ export default function EmployeesList() {
           <Option value="ADMIN">{t('employees.roles.admins')}</Option>
           <Option value="EMPLOYEE">{t('employees.roles.employees')}</Option>
           <Option value="ACCOUNTANT">{t('employees.roles.accountants')}</Option>
+          <Option value="SITE_MANAGER">{t('employees.roles.siteManagers')}</Option>
         </Select>
       </div>
 
@@ -677,6 +701,18 @@ export default function EmployeesList() {
       <InvitesDrawer
         open={invitesDrawerOpen}
         onClose={() => setInvitesDrawerOpen(false)}
+      />
+
+      <NewSiteManagerDrawer
+        open={siteManagerOpen}
+        onClose={() => setSiteManagerOpen(false)}
+        onCreated={() => {
+          const controller = new AbortController();
+          fetchData(
+            { current: toInt(pagination.current, 1), pageSize: toInt(pagination.pageSize, 20) },
+            controller
+          );
+        }}
       />
 
       {/* O mesmo drawer que o avatar do header abre — o perfil próprio edita-se num sítio só. */}

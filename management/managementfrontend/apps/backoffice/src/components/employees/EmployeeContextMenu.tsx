@@ -73,8 +73,11 @@ const EmployeeContextMenu: React.FC<EmployeeContextMenuProps> = ({
   if (!visible || !record) return null;
 
   const isDeleted = record.status === 'deleted';
+  // Um gestor de obra não tem conta: bloquear não corta nada. Eliminar continua a fazer sentido.
+  const hasAccount = record.authUserId !== null;
   const nextStatus: AccountStatus | null =
-    record.status === 'unlocked' ? 'blocked'
+    !hasAccount ? null
+    : record.status === 'unlocked' ? 'blocked'
     : (record.status === 'blocked' || record.status === 'locked') ? 'unlocked'
     : null;
 
@@ -188,7 +191,7 @@ const EmployeeContextMenu: React.FC<EmployeeContextMenuProps> = ({
           </div>
         </div>
         <div style={{ fontSize: '10px', color: '#8c8c8c', marginTop: '2px', paddingLeft: '20px' }}>
-          {record.email}
+          {record.email ?? t('employees.noAccount')}
         </div>
       </div>
 

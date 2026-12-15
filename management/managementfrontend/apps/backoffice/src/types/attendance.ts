@@ -167,11 +167,16 @@ export interface TimeEntry {
   /** O dia em Lisboa — não o dia do `happenedAt` em UTC. */
   localDate: string;
   direction: TimeDirection;
-  /** `QR` = o próprio leu o QR da obra (desde a V49). */
-  source: "MANUAL" | "QR";
+  /** `QR` = o próprio leu o QR da obra (V49); `GPS` = picou dentro do raio da obra, pela localização (V57). */
+  source: "MANUAL" | "QR" | "GPS";
   registeredByName: string | null;
   note: string | null;
   deletedAt: string | null;
+  /** Evidência de uma picagem por localização: onde estava o telemóvel ao picar. null nos outros métodos. */
+  gpsLatitude: number | null;
+  gpsLongitude: number | null;
+  gpsAccuracyM: number | null;
+  gpsDistanceM: number | null;
 }
 
 export interface TimeEntryUpsert {

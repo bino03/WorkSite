@@ -28,6 +28,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.management.managementapi.config.CacheConfig;
 import com.management.managementapi.dto.error.ErrorCode;
+import com.management.managementapi.cashsheet.repository.CashSheetLineRepository;
 import com.management.managementapi.enterprises.dto.payment.AggregatePaymentRequestDTO;
 import com.management.managementapi.enterprises.dto.payment.AggregatePaymentResultDTO;
 import com.management.managementapi.enterprises.dto.payment.InvoicePaymentSummaryDTO;
@@ -84,6 +85,8 @@ public class PaymentService {
     private final SupabaseStorageService storageService;
     private final SignedUrlService signedUrls;
     private final AuthContext authContext;
+    /** Para saber que pagamentos nasceram de uma folha de caixa (CASH_011 e a etiqueta no detalhe). */
+    private final CashSheetLineRepository cashSheetLineRepository;
 
     // ── líquido e estado ─────────────────────────────────────────
 
@@ -311,9 +314,30 @@ public class PaymentService {
 
     // ── anular ──────────────────────────────────────────────────
 
-    /** Apaga o pagamento e repõe as faturas. Devolve o que foi apagado, para o log. */
+    /**
+     * Apaga o pagamento e repõe as faturas. Devolve o que foi apagado, para o log.
+     *
+     * <p>Um pagamento criado por uma folha de caixa não se anula aqui (CASH_011): a linha da folha
+     * ficava a apontar para uma fatura por pagar. Desassocia-se na folha.
+     */
     @CacheEvict(cacheNames = CacheConfig.BUDGET_TREE, allEntries = true)
     public PaymentResponseDTO delete(UUID paymentId) {
+        if (cashSheetLineRepository.findByPaymentId(paymentId).isPresent()) {
+            throw new BusinessException(ErrorCode.CASH_PAYMENT_FROM_SHEET);
+        }
+        return remove(paymentId);
+    }
+
+    /**
+     * O {@link #delete} sem a guarda da folha de caixa — só para o {@code CashSheetService}, que
+     * desassocia a linha na mesma transação.
+     */
+    @CacheEvict(cacheNames = CacheConfig.BUDGET_TREE, allEntries = true)
+    public PaymentResponseDTO deleteForCashSheet(UUID paymentId) {
+        return remove(paymentId);
+    }
+
+    private PaymentResponseDTO remove(UUID paymentId) {
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVOICE_PAYMENT_NOT_FOUND));
 
@@ -402,6 +426,9 @@ public class PaymentService {
                 .collect(Collectors.toSet());
         Map<UUID, List<InvoicePayment>> linksByPayment = invoicePaymentRepository.findByPaymentIdIn(paymentIds).stream()
                 .collect(Collectors.groupingBy(link -> link.getPayment().getId()));
+        Set<UUID> fromCashSheet = cashSheetLineRepository.findByPaymentIdIn(paymentIds).stream()
+                .map(line -> line.getPaymentId())
+                .collect(Collectors.toSet());
 
         Map<UUID, List<InvoicePaymentSummaryDTO>> out = new HashMap<>();
         for (InvoicePayment link : links) {
@@ -425,7 +452,8 @@ public class PaymentService {
                             payment.getRegisteredBy(),
                             resolveProfileName(payment.getRegisteredBy()),
                             payment.getRegisteredAt(),
-                            alsoCovers));
+                            alsoCovers,
+                            fromCashSheet.contains(payment.getId())));
         }
         out.values().forEach(list -> list.sort(Comparator.comparing(InvoicePaymentSummaryDTO::paidOn)));
         return out;

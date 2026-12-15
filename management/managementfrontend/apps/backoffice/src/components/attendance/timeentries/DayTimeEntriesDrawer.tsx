@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Drawer, Empty, Segmented, Spin, Table } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+import type { ReactNode } from "react";
+import { Button, Drawer, Empty, Segmented, Spin, Table, Tooltip } from "antd";
+import { EditOutlined, EnvironmentOutlined, PlusOutlined, QrcodeOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { ErrorHandler } from "@/errors/errorHandler";
@@ -125,6 +126,12 @@ export function DayTimeEntriesDrawer({ open, profileId, profileName, day, onClos
       ),
     },
     {
+      title: "Método",
+      key: "source",
+      width: 150,
+      render: (_, entry) => <SourceCell entry={entry} />,
+    },
+    {
       title: "Obra",
       dataIndex: "enterpriseName",
       key: "enterpriseName",
@@ -236,5 +243,39 @@ export function DayTimeEntriesDrawer({ open, profileId, profileName, day, onClos
         onClose={() => setRevisionsFor(null)}
       />
     </Drawer>
+  );
+}
+
+const SOURCE_LABEL: Record<TimeEntry["source"], string> = { MANUAL: "Manual", QR: "QR", GPS: "Localização" };
+const SOURCE_ICON: Record<TimeEntry["source"], ReactNode> = {
+  MANUAL: <EditOutlined />,
+  QR: <QrcodeOutlined />,
+  GPS: <EnvironmentOutlined />,
+};
+
+/**
+ * Como a picagem foi feita. Nas de localização, a evidência: distância e precisão no
+ * tooltip, e o ponto exato no Google Maps (link simples, sem precisar da chave).
+ */
+function SourceCell({ entry }: { entry: TimeEntry }) {
+  const label = (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+      {SOURCE_ICON[entry.source]}
+      {SOURCE_LABEL[entry.source]}
+    </span>
+  );
+  if (entry.source !== "GPS" || entry.gpsLatitude == null || entry.gpsLongitude == null) return label;
+  return (
+    <div style={{ display: "flex", flexDirection: "column" }}>
+      <Tooltip title={`a ${entry.gpsDistanceM} m da obra (±${entry.gpsAccuracyM} m)`}>{label}</Tooltip>
+      <a
+        href={`https://www.google.com/maps?q=${entry.gpsLatitude},${entry.gpsLongitude}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        style={{ fontSize: 12 }}
+      >
+        Ver no mapa
+      </a>
+    </div>
   );
 }

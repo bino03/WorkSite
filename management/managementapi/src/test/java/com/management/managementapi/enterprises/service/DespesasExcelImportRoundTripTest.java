@@ -396,7 +396,7 @@ class DespesasExcelImportRoundTripTest {
                          String paymentAmount, String reference, List<String> alsoCovers) {
         payments.computeIfAbsent(invoice.getId(), k -> new ArrayList<>()).add(new InvoicePaymentSummaryDTO(
                 UUID.randomUUID(), LocalDate.parse(date), method, new BigDecimal(onThisInvoice),
-                new BigDecimal(paymentAmount), reference, null, null, null, null, null, null, alsoCovers));
+                new BigDecimal(paymentAmount), reference, null, null, null, null, null, null, alsoCovers, false));
         paid.merge(invoice.getId(), new BigDecimal(onThisInvoice), BigDecimal::add);
     }
 }

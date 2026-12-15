@@ -1,5 +1,6 @@
 package com.management.managementapi.service.attendance;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -23,10 +24,12 @@ import com.management.managementapi.exeption.BusinessException;
 import com.management.managementapi.mapper.attendance.TimeEntryMapper;
 import com.management.managementapi.model.Profile;
 import com.management.managementapi.model.attendance.Employment;
+import com.management.managementapi.model.attendance.GpsEvidence;
 import com.management.managementapi.model.attendance.TimeEntry;
 import com.management.managementapi.model.attendance.TimeEntryRevision;
 import com.management.managementapi.model.enums.TimeDirection;
 import com.management.managementapi.model.enums.TimeEntryChange;
+import com.management.managementapi.model.enums.TimeEntrySource;
 import com.management.managementapi.repository.ProfileRepository;
 import com.management.managementapi.repository.attendance.EmploymentRepository;
 import com.management.managementapi.repository.attendance.TimeEntryRepository;
@@ -269,5 +272,29 @@ class TimeEntryServiceTest {
         assertThat(revision.getChange()).isEqualTo(TimeEntryChange.CREATE);
         assertThat(revision.getPreviousHappenedAt()).isNull();
         assertThat(revision.getPreviousDirection()).isNull();
+    }
+
+    @Test
+    @DisplayName("a picagem por localização guarda a evidência; sem ela, ou com ela noutro método, não entra")
+    void evidenciaGpsSoComGps() {
+        diaTem();
+        Profile funcionario = new Profile();
+        funcionario.setId(FUNCIONARIO);
+        funcionario.setName("Funcionário");
+        GpsEvidence evidence = new GpsEvidence(new BigDecimal("41.295900"), new BigDecimal("-7.746400"), 12, 35);
+        TimeEntryService service = service();
+
+        TimeEntry gps = service.registerByClock(funcionario, null, TimeDirection.IN, horaLocal(8, 0),
+                TimeEntrySource.GPS, "Localização", evidence);
+        assertThat(gps.getSource()).isEqualTo(TimeEntrySource.GPS);
+        assertThat(gps.getRegisteredBy()).isNull();
+        assertThat(gps.getGpsLatitude()).isEqualByComparingTo("41.2959");
+        assertThat(gps.getGpsAccuracyM()).isEqualTo(12);
+        assertThat(gps.getGpsDistanceM()).isEqualTo(35);
+
+        assertThatThrownBy(() -> service.registerByClock(funcionario, null, TimeDirection.IN, horaLocal(8, 0),
+                TimeEntrySource.GPS, "Localização", null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.registerByClock(funcionario, null, TimeDirection.IN, horaLocal(8, 0),
+                TimeEntrySource.QR, "QR da obra", evidence)).isInstanceOf(IllegalArgumentException.class);
     }
 }

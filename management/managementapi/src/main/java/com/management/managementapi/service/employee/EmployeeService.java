@@ -12,13 +12,16 @@ public interface EmployeeService {
     EmployeeResponseDTO getById(UUID id);
 
     // Apenas declaração - sem implementação
-    Page<EmployeeResponseDTO> search(String q, String role, String status, Pageable pageable, String createdAtSortDir);
+    Page<EmployeeResponseDTO> search(String q, String role, String status, Pageable pageable, String sortBy, String sortDir);
 
     /**
      * Lista leve (id, nome, email, role) para pickers — ex. atribuir uma tarefa a um utilizador.
      * Não pagina nem expõe telefone/foto/estado/timestamps.
      */
     List<EmployeeAssignableDTO> listAssignable();
+
+    /** Gestor de obra: perfil {@code SITE_MANAGER} sem conta (auth_user_id nulo). */
+    EmployeeResponseDTO createSiteManager(SiteManagerCreateRequestDTO dto);
 
     EmployeeResponseDTO update(UUID id, EmployeeUpdateRequestDTO dto);
 

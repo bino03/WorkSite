@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { Navigate, Outlet, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { Dropdown } from "antd";
 import type { MenuProps } from "antd";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/hooks/useAuth";
+import { useClockEntryPath } from "@/hooks/useClockEntryPath";
 import {
   BankOutlined,
   ClockCircleOutlined,
@@ -18,6 +19,8 @@ import {
   QrcodeOutlined,
 } from "@ant-design/icons";
 import { GlobalInvoiceSearchModal } from "@/components/invoices/GlobalInvoiceSearchModal";
+import EnterpriseQuickMenu from "@/components/enterprise/EnterpriseQuickMenu";
+import { prefetchQuickMenuEnterprises } from "@/services/enterpriseService";
 import { ShellHeader } from "./shell/ShellHeader";
 import { navButtonStyle, navLinkStyle } from "./shell/navStyles";
 import { rememberSpace } from "./shell/spaces";
@@ -34,6 +37,7 @@ const WORKS_ONLY = ["/backoffice/empreendimentos", "/backoffice/invoices"];
 export default function AppLayout() {
   // Gates de permissão passam sempre por aqui — ver backoffice-app-shell-and-auth.md §3.
   const { isAdmin, isEmployee, canManageWorks } = useAuth();
+  const clockPath = useClockEntryPath(isEmployee());
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -44,6 +48,23 @@ export default function AppLayout() {
 
   const [searchOpen, setSearchOpen] = useState(false);
   const managesWorks = canManageWorks();
+
+  // Botão direito em "Empreendimentos" abre o menu rápido por baixo do link;
+  // o clique normal continua a ir para a lista.
+  const [quickMenuAt, setQuickMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const closeQuickMenu = useCallback(() => setQuickMenuAt(null), []);
+  const openQuickMenu = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = event.currentTarget.getBoundingClientRect();
+    setQuickMenuAt({ x: rect.left, y: rect.bottom + 8 });
+  };
+  useEffect(() => setQuickMenuAt(null), [pathname]);
+  // Pede as obras do menu rápido ao carregar o espaço, para o botão direito abrir sem
+  // esperar (o pedido é pesado: a lista calcula o total do orçamento de cada obra).
+  useEffect(() => {
+    if (managesWorks) prefetchQuickMenuEnterprises();
+  }, [managesWorks]);
 
   // Ctrl+K (⌘K no Mac) abre a pesquisa global de faturas de qualquer página do espaço.
   useEffect(() => {
@@ -104,12 +125,17 @@ export default function AppLayout() {
         {/* Obras e faturas são de quem gere obras. O EMPLOYEE (a malta da obra) pica o
             ponto, vê as suas tarefas e as suas férias — desde 2026-11-20. */}
         {managesWorks && (
-          <NavLink to={`${base}/empreendimentos`} style={navLinkStyle(ACCENT)}>
+          <NavLink
+            to={`${base}/empreendimentos`}
+            style={navLinkStyle(ACCENT)}
+            onContextMenu={openQuickMenu}
+            title="Botão direito: obras recentes"
+          >
             <BuildOutlined />{t("nav.enterprises")}
           </NavLink>
         )}
         {isEmployee() && (
-          <NavLink to="/picar?ler=1" style={navLinkStyle(ACCENT)}>
+          <NavLink to={clockPath} style={navLinkStyle(ACCENT)}>
             <QrcodeOutlined />Picar ponto
           </NavLink>
         )}
@@ -154,6 +180,9 @@ export default function AppLayout() {
       </main>
 
       {managesWorks && <GlobalInvoiceSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />}
+      {managesWorks && (
+        <EnterpriseQuickMenu anchor={quickMenuAt} onClose={closeQuickMenu} canClassify={isAdmin()} />
+      )}
     </div>
   );
 }

@@ -60,6 +60,21 @@ pode criar os pagamentos das faturas por liquidar, um por obra (desde 2026-11-27
 | **Base de dados** | `worksite.supplier_receipt` + `invoice_receipt` + `supplier_receipt_payment` — `V56` |
 | **Detalhe** | [[api.md]] → "Recibos de fornecedor" · `notes/roadmap/recibos.md` · [[faturas-modelo-alvo]] §5 |
 
+## Folha de caixa do gestor de obra
+
+A folha de caixa em papel na app (desde 2026-12-09): o gestor de obra (perfil `SITE_MANAGER` sem
+conta) recebe dinheiro e lança despesas; a fatura que chega depois associa-se à despesa e fica paga;
+a folha fecha-se e imprime-se. Em construção — fases 1–4
+feitas (gestor, API, associar a fatura, Backoffice), 5 por fazer (impressão).
+
+| Camada | Ficheiros |
+|---|---|
+| **Entrada** | menu da conta → *Definições* → "Folhas de caixa" (`/backoffice/cash-sheets`, `UserMenu`); Equipa → botão "Gestor de obra" (`NewSiteManagerDrawer`); no detalhe da fatura, o pagamento da folha leva a etiqueta "Folha de caixa" e não tem "Anular" |
+| **Frontend** | `pages/backoffice/cashSheets/CashSheetsPage.tsx` (lista) + `CashSheetPage.tsx` (a folha) + `CashSheetPrintPage.tsx` e `cashSheetPrint.css` (a folha em A4, `/print/cash-sheets/:id`, fora do shell) · `components/cashSheets/` (`NewCashSheetModal`, `CashSheetLineDrawer`, `CashTopUpDrawer`, `LinkInvoiceModal`, `RecentInvoicePicker`, `CashSheetLineContextMenu`, `CashSheetStatusTag`, `cashSheetFormSchemas.ts`, `NewSiteManagerDrawer` + `siteManagerFormSchema.ts`) · `services/cashSheetService.ts` · `types/cashSheet.ts` (`projectLabel` = "Obra - Lote X" / "Vilatro") · `createSiteManager`, `listSiteManagers` em `services/profileService.ts` · `CASH_*` em `errors/errorMessages.ts` |
+| **Backend** | package `cashsheet/` (`controller/CashSheetController` `/cash-sheets`, `service/CashSheetService`, `model/`, `repository/`, `dto/`) · `EmployeesController` `POST /employees/site-managers` · `service/employee/SiteManagerRoleGuard` (`USER_037`) · `PaymentService.delete` (`CASH_011`) + `deleteForCashSheet` · `ConstructionInvoiceService.delete` (apaga o pagamento da folha) · `ConstructionInvoiceRepository.findCashSheetCandidates` |
+| **Base de dados** | `worksite.cash_sheet` + `cash_sheet_line` + `cash_sheet_top_up` — `V59`; `SITE_MANAGER` no `role_enum` — `V58` |
+| **Detalhe** | [[api.md]] → "Folhas de caixa" · `notes/roadmap/folha-de-caixa.md` |
+
 ## Inconsistências & transferências
 
 Fase 5. Mudar uma fatura de obra ou de âmbito é uma **transferência com razão** (nunca edição do

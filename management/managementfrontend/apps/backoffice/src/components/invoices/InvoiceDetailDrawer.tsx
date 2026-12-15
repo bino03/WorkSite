@@ -888,10 +888,15 @@ const InvoicePaymentSection: FC<{
                     </>
                   )}
                 </span>
-                {canManage && (
-                  <Button size="small" type="link" danger onClick={() => onDeletePayment(p.paymentId)}>
-                    {t("invoices.payment.cancel")}
-                  </Button>
+                {p.fromCashSheet ? (
+                  // Desfaz-se na folha (desassociar), não aqui — o backend recusa com CASH_011.
+                  <span className="ind-tag ind-tag-neutral">{t("invoices.payment.fromCashSheet")}</span>
+                ) : (
+                  canManage && (
+                    <Button size="small" type="link" danger onClick={() => onDeletePayment(p.paymentId)}>
+                      {t("invoices.payment.cancel")}
+                    </Button>
+                  )
                 )}
               </div>
               <div style={{ opacity: 0.6, marginTop: 2 }}>

@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Alert, Button, Result, Spin } from "antd";
-import { HomeOutlined, LoginOutlined, LogoutOutlined, QrcodeOutlined } from "@ant-design/icons";
+import { EnvironmentOutlined, HomeOutlined, LoginOutlined, LogoutOutlined, QrcodeOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useAuthContext } from "@/context/AuthContext";
 import { ErrorHandler } from "@/errors/errorHandler";
-import { clockIn, myTodayEntries, previewClock } from "@/services/clockService";
+import { clockIn, getClockOptions, myTodayEntries, previewClock } from "@/services/clockService";
 import type { ClockPreview } from "@/services/clockService";
 import type { TimeDirection, TimeEntry } from "@/types/attendance";
 import { QrScanner } from "@/components/attendance/clock/QrScanner";
+import { GpsClockFlow } from "@/components/attendance/clock/GpsClockFlow";
 import { AFTER_LOGIN_KEY } from "./afterLogin";
 
 /**
@@ -34,6 +35,9 @@ export default function ClockPage() {
   const code = params.get("c");
   // `?ler=1` vem do botão "Picar ponto" do ecrã inicial: abre logo a câmara.
   const [scanning, setScanning] = useState(!code && params.get("ler") === "1");
+  // `?modo=gps` abre logo a picagem por localização (para poder ser um link).
+  const [gpsMode, setGpsMode] = useState(!code && params.get("modo") === "gps");
+  const [gpsAvailable, setGpsAvailable] = useState(false);
 
   const [phase, setPhase] = useState<Phase>(user ? "loading" : "auth");
   const [preview, setPreview] = useState<ClockPreview | null>(null);
@@ -71,7 +75,13 @@ export default function ClockPage() {
         setToday(result.today);
       } else {
         setPreview(null);
-        setToday(await myTodayEntries());
+        // Sem opções, o botão da localização só não aparece: não é razão para a página falhar.
+        const [entries, options] = await Promise.all([
+          myTodayEntries(),
+          getClockOptions().catch(() => ({ gpsAvailable: false })),
+        ]);
+        setToday(entries);
+        setGpsAvailable(options.gpsAvailable);
       }
       setPhase("ready");
     } catch (error) {
@@ -128,6 +138,23 @@ export default function ClockPage() {
       void load();
     } finally {
       setSaving(false);
+    }
+  };
+
+  const startScanning = () => {
+    setProblem(null);
+    setGpsMode(false);
+    setScanning(true);
+  };
+
+  const onGpsClocked = async (created: TimeEntry) => {
+    setLast(created);
+    setGpsMode(false);
+    setPhase("done");
+    try {
+      setToday(await myTodayEntries());
+    } catch (error) {
+      ErrorHandler.handle(error);
     }
   };
 
@@ -237,9 +264,13 @@ export default function ClockPage() {
 
         {scanning && <QrScanner onDetected={onScanned} onCancel={() => setScanning(false)} />}
 
+        {gpsMode && !scanning && user && isEmployeeOrAdmin && (phase === "ready" || phase === "done") && (
+          <GpsClockFlow onClocked={onGpsClocked} onUseQr={startScanning} />
+        )}
+
         {/* Sem QR lido: o botão que abre a câmara. Também depois de picar, para a obra
             seguinte (manhã numa, tarde noutra). */}
-        {!scanning && user && isEmployeeOrAdmin && (phase === "ready" || phase === "done" || phase === "error") && (
+        {!scanning && !gpsMode && user && isEmployeeOrAdmin && (phase === "ready" || phase === "done" || phase === "error") && (
           <Button
             type={code ? "default" : "primary"}
             size="large"
@@ -252,6 +283,25 @@ export default function ClockPage() {
             style={code ? undefined : { height: 64, fontSize: 20 }}
           >
             {code ? "Ler o QR de outra obra" : "Ler QR da obra"}
+          </Button>
+        )}
+
+        {/* O segundo método só aparece se alguma obra o aceita: uma empresa que nunca liga
+            o GPS não vê um botão inútil. */}
+        {!scanning && !gpsMode && !code && gpsAvailable && user && isEmployeeOrAdmin &&
+          (phase === "ready" || phase === "done" || phase === "error") && (
+          <Button
+            type="primary"
+            size="large"
+            block
+            icon={<EnvironmentOutlined />}
+            onClick={() => {
+              setProblem(null);
+              setGpsMode(true);
+            }}
+            style={{ height: 64, fontSize: 20 }}
+          >
+            Picar por localização
           </Button>
         )}
 

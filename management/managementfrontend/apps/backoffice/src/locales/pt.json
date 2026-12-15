@@ -16,7 +16,8 @@
     "roles": {
       "admin": "Administrador",
       "employee": "Funcionário",
-      "accountant": "Contabilidade"
+      "accountant": "Contabilidade",
+      "site_manager": "Gestor de obra"
     }
   },
   "logout": {
@@ -334,10 +335,12 @@
       "ADMIN": "Administrador",
       "EMPLOYEE": "Funcionário",
       "ACCOUNTANT": "Contabilidade",
+      "SITE_MANAGER": "Gestor de obra",
       "all": "Todos",
       "admins": "Administradores",
       "employees": "Funcionários",
-      "accountants": "Contabilidade"
+      "accountants": "Contabilidade",
+      "siteManagers": "Gestores de obra"
     },
     "status": {
       "unlocked": "Ativo",
@@ -346,6 +349,10 @@
     },
     "blockedOnly": "Contas Bloqueadas",
     "addAccount": "Adicionar Conta",
+    "addSiteManager": "Gestor de obra",
+    "addSiteManagerTooltip": "Criar um gestor de obra (sem conta na app) para as folhas de caixa",
+    "siteManagerCreated": "Gestor de obra criado",
+    "noAccount": "Sem conta",
     "viewInvites": "Ver convites enviados",
     "viewProfile": "Ver perfil",
     "deleteAccount": "Eliminar conta",
@@ -3643,6 +3650,7 @@
       "notApprovedCountWarning": "{{count}} das faturas selecionadas ainda não foram aprovadas para pagamento. Pode pagá-las na mesma.",
       "registeredBy": "Registado por {{name}} em {{date}}",
       "alsoCovers": "junto com {{list}}",
+      "fromCashSheet": "Folha de caixa",
       "success": "Pagamento registado.",
       "cancelSuccess": "Pagamento anulado."
     },

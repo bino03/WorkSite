@@ -7,6 +7,7 @@ import {
   UserOutlined,
   CrownOutlined,
   CalculatorOutlined,
+  ToolOutlined,
   TeamOutlined,
   CalendarOutlined,
   ClockCircleOutlined,
@@ -24,9 +25,10 @@ const ROLE_ICONS: Record<Role, React.ReactNode> = {
   ADMIN: <CrownOutlined />,
   EMPLOYEE: <TeamOutlined />,
   ACCOUNTANT: <CalculatorOutlined />,
+  SITE_MANAGER: <ToolOutlined />,
 };
 
-const ROLE_TAG_COLORS: Record<Role, string> = { ADMIN: "gold", EMPLOYEE: "blue", ACCOUNTANT: "green" };
+const ROLE_TAG_COLORS: Record<Role, string> = { ADMIN: "gold", EMPLOYEE: "blue", ACCOUNTANT: "green", SITE_MANAGER: "orange" };
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import "dayjs/locale/pt";

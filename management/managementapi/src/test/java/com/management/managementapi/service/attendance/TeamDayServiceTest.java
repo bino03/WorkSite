@@ -90,7 +90,8 @@ class TeamDayServiceTest {
         entrada.setHappenedAt(OffsetDateTime.of(2026, 11, 23, 8, 5, 0, 0, ZoneOffset.UTC));
         when(timeEntryRepository.findBetween(any(), any(), eq(null))).thenReturn(List.of(entrada));
         TimeEntryResponseDTO mapped = new TimeEntryResponseDTO(null, ana.getProfile().getId(), "Ana", null, null,
-                entrada.getHappenedAt(), SEGUNDA, TimeDirection.IN, null, null, null, null);
+                entrada.getHappenedAt(), SEGUNDA, TimeDirection.IN, null, null, null, null,
+                null, null, null, null);
         when(mapper.toResponses(anyList(), any())).thenAnswer(call ->
                 ((List<?>) call.getArgument(0)).isEmpty() ? List.of() : List.of(mapped));
 

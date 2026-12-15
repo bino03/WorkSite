@@ -349,6 +349,7 @@ public class AttendanceExcelExportService {
         return switch (source) {
             case MANUAL -> "Manual";
             case QR -> "QR da obra";
+            case GPS -> "Localização";
         };
     }
 

@@ -1,10 +1,11 @@
 // src/services/profileService.ts
 import api from "@/api";
+import { normalizeSpringPage } from "@/utils/springPage";
 
 /* ===========================
    Tipos
 =========================== */
-export type Role = "ADMIN" | "EMPLOYEE" | "ACCOUNTANT";
+export type Role = "ADMIN" | "EMPLOYEE" | "ACCOUNTANT" | "SITE_MANAGER";
 export type AccountStatus = "unlocked" | "locked" | "blocked" | "deleted";
 
 export type MyProfile = {
@@ -21,9 +22,11 @@ export type MyProfile = {
 
 export type Employee = {
   id: string;
-  authUserId: string;
+  /** Nulo num gestor de obra: perfil sem conta na app. */
+  authUserId: string | null;
   name: string;
-  email: string;
+  /** Nulo num gestor de obra (não tem conta, logo não tem email). */
+  email: string | null;
   phoneNumber: string | null;
   role: Role;
   status: AccountStatus;
@@ -146,4 +149,18 @@ export async function markAccountDeleted(profileId: string): Promise<void> {
 export async function listAssignableUsers(): Promise<AssignableEmployee[]> {
   const { data } = await api.get<AssignableEmployee[]>("/employees/assignable");
   return data;
+}
+
+export type SiteManagerCreateRequest = { name: string; phoneNumber?: string };
+
+/** Gestor de obra: perfil SITE_MANAGER sem conta, dono das folhas de caixa (POST /employees/site-managers) */
+export async function createSiteManager(payload: SiteManagerCreateRequest): Promise<Employee> {
+  const { data } = await api.post<Employee>("/employees/site-managers", payload);
+  return data;
+}
+
+/** Os gestores de obra (para escolher o dono de uma folha de caixa). São poucos: uma página chega. */
+export async function listSiteManagers(): Promise<Employee[]> {
+  const { data } = await api.get("/employees", { params: { role: "SITE_MANAGER", page: 0, size: 200, sortDir: "asc" } });
+  return normalizeSpringPage<Employee>(data).content;
 }

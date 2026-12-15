@@ -17,11 +17,14 @@ Autenticação centralizada no backend (`managementapi`), baseada em JWTs emitid
 - O tipo `role_enum` na base de dados define `ADMIN`, `EMPLOYEE` e — desde a `V47` — `ACCOUNTANT`.
 - Autorização fina feita maioritariamente por `@PreAuthorize` em cada controller/método (`hasRole('ADMIN')`, `hasAnyRole('ADMIN','EMPLOYEE')`, `isAuthenticated()`).
 
-### Role `SITE_MANAGER` — planeada (2026-11-12, ainda não implementada)
+### Role `SITE_MANAGER` — gestor de obra (desde 2026-12-09, `V58`)
 
 O gestor de obra, dono de uma folha de caixa (`notes/roadmap/folha-de-caixa.md`). **Não entra na app**:
 é um perfil **sem conta** (`profile.auth_user_id` nulo), criado pelo ADMIN em `POST
-/employees/site-managers`; o convite e a mudança de role não oferecem `SITE_MANAGER`. Existe para
+/employees/site-managers`. Os quatro caminhos que escrevem uma role — convite, `/auth/admin/create`, `PUT
+/employees/{id}` e `PATCH /employees/{id}/role` — recusam dar ou tirar `SITE_MANAGER` (`USER_037`, em
+`SiteManagerRoleGuard`). Fica fora de `/employees/assignable` (não aparece nos seletores de tarefas,
+ausências e picagens) e, sem conta, o Backoffice não lhe oferece bloquear. Existe para
 identificar quem tem a caixa e para uma interface própria futura — nessa altura liga-se uma conta ao perfil
 que já existe em vez de criar outro. As folhas de caixa são só `ADMIN` (package `cashsheet`, fora de
 `enterprises.controller`, por isso fora do `WorksEndpointsRoleGuardTest`).
@@ -178,6 +181,26 @@ base de dados (o resto é do Supabase). Cifrada em repouso desde a `V34`:
 
 O procedimento para **rodar a chave** (com `APP_EMAIL_CRYPTO_KEY_PREVIOUS` como rede durante a troca)
 está em [[operations]] — é operação, não desenho.
+
+## Localização dos trabalhadores (RGPD) — picagem por localização
+
+Desde a `V57` (2026-12-03) um trabalhador pode picar pelo GPS do telemóvel. É dado de localização de
+uma pessoa, por isso o desenho é de minimização ([[../notes/roadmap/picagem-por-localizacao]]):
+
+- **Lê-se uma vez, no toque.** O `/picar` só pede a posição quando o trabalhador carrega no botão.
+  Nunca em background, nunca entre picagens. Não há tabela de rastos.
+- **O que se guarda**: na própria picagem (`attendance.time_entry`), latitude/longitude, a precisão que
+  o GPS declarou e a distância ao centro da obra. Só nas picagens por localização, e só as que
+  passam: uma tentativa fora do raio não grava nada, nem avisa ninguém. O preview não guarda.
+- **Quem vê**: o `ADMIN` (lista de picagens) e o próprio (`/attendance/clock/me/today`). O `EMPLOYEE`
+  nunca recebe coordenadas de obras: o preview devolve nome, distância e raio.
+- **Imutável**: uma correção do admin não mexe na evidência, e ela não entra na `time_entry_revision`.
+- **A posição vai no corpo de um `POST`**, nunca num URL, para não ficar nos logs de acesso.
+- **O backend não confia no cliente**: o `POST /gps` recalcula a distância e confere a precisão. Uma
+  posição falsificada (apps de "fake GPS", DevTools) não se deteta no browser. A guarda que fica
+  é o admin poder ver o ponto exato.
+- Os trabalhadores são informados no ecrã ("a sua posição só é lida agora…"). Avisá-los por escrito,
+  fora da app, fica ao critério da empresa.
 
 ## Outros detalhes
 

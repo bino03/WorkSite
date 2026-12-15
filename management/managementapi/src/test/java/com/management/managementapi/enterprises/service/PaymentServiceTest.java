@@ -1,5 +1,6 @@
 package com.management.managementapi.enterprises.service;
 
+import com.management.managementapi.cashsheet.repository.CashSheetLineRepository;
 import com.management.managementapi.dto.error.ErrorCode;
 import com.management.managementapi.enterprises.dto.payment.AggregatePaymentRequestDTO;
 import com.management.managementapi.enterprises.dto.payment.AggregatePaymentResultDTO;
@@ -69,6 +70,7 @@ class PaymentServiceTest {
     @Mock private SupabaseStorageService storageService;
     @Mock private SignedUrlService signedUrls;
     @Mock private AuthContext authContext;
+    @Mock private CashSheetLineRepository cashSheetLineRepository;
 
     private static final UUID INVOICE_ID = UUID.randomUUID();
     private static final UUID PAYMENT_ID = UUID.randomUUID();
@@ -87,7 +89,7 @@ class PaymentServiceTest {
         });
         when(invoicePaymentRepository.save(any(InvoicePayment.class))).thenAnswer(call -> call.getArgument(0));
         return new PaymentService(paymentRepository, invoicePaymentRepository, invoiceRepository,
-                profileRepository, storageService, signedUrls, authContext);
+                profileRepository, storageService, signedUrls, authContext, cashSheetLineRepository);
     }
 
     private ConstructionInvoice invoice(UUID id, UUID enterpriseId, BigDecimal total) {
