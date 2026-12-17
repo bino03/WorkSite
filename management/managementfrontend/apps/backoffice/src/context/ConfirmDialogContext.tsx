@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Modal, Button } from "antd";
 
@@ -6,6 +6,7 @@ interface ConfirmOptions {
   title?: string;
   message: string;
   actionLabel?: string;
+  cancelLabel?: string;
   onConfirm: () => void | Promise<void>;
 }
 
@@ -26,12 +27,17 @@ export const ConfirmDialogProvider = ({ children }: { children: ReactNode }) => 
   const [message, setMessage] = useState("");
   const [actionLabel, setActionLabel] = useState("Eliminar");
   const [action, setAction] = useState<(() => void | Promise<void>) | null>(null);
+  const [cancelLabel, setCancelLabel] = useState("Cancelar");
   const [running, setRunning] = useState(false);
+  // Distingue o diálogo atual do anterior: um `onConfirm` pode abrir outro confirm.
+  const sequence = useRef(0);
 
   const confirm = useCallback((options: ConfirmOptions) => {
+    sequence.current += 1;
     setTitle(options.title ?? "Confirmar eliminação");
     setMessage(options.message);
     setActionLabel(options.actionLabel ?? "Eliminar");
+    setCancelLabel(options.cancelLabel ?? "Cancelar");
     setAction(() => options.onConfirm);
     setOpen(true);
   }, []);
@@ -44,11 +50,13 @@ export const ConfirmDialogProvider = ({ children }: { children: ReactNode }) => 
   const run = async () => {
     if (!action) return;
     setRunning(true);
+    const current = sequence.current;
     try {
       await action();
     } finally {
       setRunning(false);
-      close();
+      // Se a ação abriu outro confirm, fechar aqui fechava o novo.
+      if (sequence.current === current) close();
     }
   };
 
@@ -86,7 +94,7 @@ export const ConfirmDialogProvider = ({ children }: { children: ReactNode }) => 
           </div>
           <div style={{ fontSize: 14, opacity: 0.85 }}>{message}</div>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: "6.8px", marginTop: "6.8px" }}>
-            <Button onClick={close}>Cancelar</Button>
+            <Button onClick={close}>{cancelLabel}</Button>
             <Button type="primary" loading={running} onClick={run}>
               {actionLabel}
             </Button>

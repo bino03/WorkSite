@@ -356,6 +356,38 @@ class PaymentServiceTest {
                 .isEqualTo(ErrorCode.INVOICE_PAYMENT_NOT_FOUND);
     }
 
+    // ── o pagamento nas notas ───────────────────────────────────
+
+    @Test
+    @DisplayName("writeToNotes junta a frase às notas sem repetir, e anular tira-a")
+    void escreverNasNotasEAnular() {
+        Payment payment = new Payment();
+        payment.setId(PAYMENT_ID);
+        payment.setAmount(new BigDecimal("180.00"));
+        payment.setMethod(PaymentMethod.TRANSFERENCIA);
+        payment.setPaidOn(LocalDate.of(2026, 8, 28));
+        ConstructionInvoice a = invoice(UUID.randomUUID(), ENTERPRISE_A, new BigDecimal("100.00"));
+        ConstructionInvoice b = invoice(UUID.randomUUID(), ENTERPRISE_A, new BigDecimal("80.00"));
+        a.setNotes("Imprimir");
+        List<InvoicePayment> links = List.of(new InvoicePayment(payment, a, new BigDecimal("100.00")),
+                new InvoicePayment(payment, b, new BigDecimal("80.00")));
+        when(paymentRepository.findById(PAYMENT_ID)).thenReturn(Optional.of(payment));
+        when(invoicePaymentRepository.findByPaymentId(PAYMENT_ID)).thenReturn(links);
+
+        service().writeToNotes(PAYMENT_ID);
+        service().writeToNotes(PAYMENT_ID);
+
+        assertThat(a.getNotes()).startsWith("Imprimir · Pago por transferência em 28-08-2026, ")
+                .endsWith("junto com " + b.getInvoiceNumber());
+        assertThat(a.getNotes().split("Pago por")).hasSize(2);
+        assertThat(b.getNotes()).endsWith("junto com " + a.getInvoiceNumber());
+
+        service().delete(PAYMENT_ID);
+
+        assertThat(a.getNotes()).isEqualTo("Imprimir");
+        assertThat(b.getNotes()).isNull();
+    }
+
     // ── prova a posteriori ──────────────────────────────────────
 
     private Payment paymentWithLink(String proofKey) {

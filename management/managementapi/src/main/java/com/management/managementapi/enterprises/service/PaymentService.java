@@ -342,10 +342,56 @@ public class PaymentService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVOICE_PAYMENT_NOT_FOUND));
 
         PaymentResponseDTO snapshot = toResponseDTO(payment);
-        invoicePaymentRepository.deleteAll(invoicePaymentRepository.findByPaymentId(paymentId));
+        List<InvoicePayment> links = invoicePaymentRepository.findByPaymentId(paymentId);
+        removeFromNotes(payment, links);
+        invoicePaymentRepository.deleteAll(links);
         deleteQuietly(payment.getProofBucket(), payment.getProofKey());
         paymentRepository.delete(payment);
         return snapshot;
+    }
+
+    // ── o pagamento escrito nas notas ───────────────────────────
+
+    /**
+     * Acrescenta às notas de cada fatura do movimento a frase "Pago por … junto
+     * com …". Só a pedido do utilizador; repetir não duplica.
+     */
+    public PaymentResponseDTO writeToNotes(UUID paymentId) {
+        Payment payment = findPayment(paymentId);
+        List<InvoicePayment> links = invoicePaymentRepository.findByPaymentId(paymentId);
+        for (InvoicePayment link : links) {
+            ConstructionInvoice invoice = link.getInvoice();
+            invoice.setNotes(BudgetExcelExportService.withSentence(
+                    invoice.getNotes(), notesSentence(payment, invoice, links)));
+            invoiceRepository.save(invoice);
+        }
+        return toResponseDTO(payment);
+    }
+
+    /** Anulado o pagamento, a frase sai das notas — senão um reimport dava a fatura como paga. */
+    private void removeFromNotes(Payment payment, List<InvoicePayment> links) {
+        for (InvoicePayment link : links) {
+            ConstructionInvoice invoice = link.getInvoice();
+            if (invoice.getNotes() == null) {
+                continue;
+            }
+            String sentence = notesSentence(payment, invoice, links);
+            String left = BudgetExcelExportService.withoutSentences(invoice.getNotes(), Set.of(sentence));
+            if (!Objects.equals(left, invoice.getNotes().trim())) {
+                invoice.setNotes(left);
+                invoiceRepository.save(invoice);
+            }
+        }
+    }
+
+    private static String notesSentence(Payment payment, ConstructionInvoice invoice, List<InvoicePayment> links) {
+        List<String> others = links.stream()
+                .filter(other -> !other.getInvoice().getId().equals(invoice.getId()))
+                .map(other -> invoiceLabel(other.getInvoice()))
+                .sorted()
+                .toList();
+        return BudgetExcelExportService.paidSentence(payment.getPaidOn(), payment.getMethod().name(),
+                payment.getAmount(), others, payment.getReference());
     }
 
     // ── prova ───────────────────────────────────────────────────
@@ -437,6 +483,7 @@ public class PaymentService {
             List<String> alsoCovers = linksByPayment.getOrDefault(payment.getId(), List.of()).stream()
                     .filter(other -> !other.getInvoice().getId().equals(thisInvoiceId))
                     .map(other -> invoiceLabel(other.getInvoice()))
+                    .sorted() // ordem estável: a frase gravada nas notas tem de voltar a sair igual
                     .toList();
             out.computeIfAbsent(thisInvoiceId, key -> new ArrayList<>())
                     .add(new InvoicePaymentSummaryDTO(

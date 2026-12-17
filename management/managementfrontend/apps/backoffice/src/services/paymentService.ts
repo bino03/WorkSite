@@ -60,6 +60,11 @@ export async function registerAggregatePayment(
   return data;
 }
 
+/** Escreve o pagamento nas notas de cada fatura que ele cobre. */
+export async function writePaymentToNotes(paymentId: string): Promise<void> {
+  await api.post(`/construction-invoices/payments/${paymentId}/notes`);
+}
+
 /** Anula um pagamento: apaga as ligações e o movimento, as faturas voltam a por liquidar. */
 export async function deletePayment(paymentId: string): Promise<void> {
   await api.delete(`/construction-invoices/payments/${paymentId}`);

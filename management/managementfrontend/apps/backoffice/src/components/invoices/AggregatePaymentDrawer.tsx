@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 
 import { AggregatePaymentSchema } from "@/components/invoices/paymentFormSchema";
 import type { AggregatePaymentForm } from "@/components/invoices/paymentFormSchema";
-import { registerAggregatePayment } from "@/services/paymentService";
+import { registerAggregatePayment, writePaymentToNotes } from "@/services/paymentService";
 import { useConfirm } from "@/context/ConfirmDialogContext";
 import { ErrorHandler } from "@/errors/errorHandler";
 import { notificationService } from "@/services/general/notificationService";
@@ -125,12 +125,32 @@ export const AggregatePaymentDrawer: FC<Props> = ({ open, invoices, onClose, onD
         notificationService.success(t("invoices.payment.success"));
         onDone();
         onClose();
+        if (invoices.length > 1 && result.payment) askWriteToNotes(result.payment.id);
       } else {
         setLeftOut(result.leftOut);
       }
     } catch (error) {
       ErrorHandler.handle(error);
     }
+  };
+
+  /** Só quando várias foram pagas juntas; por omissão não se escreve nada. */
+  const askWriteToNotes = (paymentId: string) => {
+    confirm({
+      title: "Registar nas notas?",
+      message: `Quer escrever este pagamento nas notas de cada uma das ${invoices.length} faturas?`,
+      actionLabel: "Sim",
+      cancelLabel: "Não",
+      onConfirm: async () => {
+        try {
+          await writePaymentToNotes(paymentId);
+          notificationService.success("Pagamento escrito nas notas");
+          onDone();
+        } catch (error) {
+          ErrorHandler.handle(error);
+        }
+      },
+    });
   };
 
   const fieldError = (message?: string) =>
