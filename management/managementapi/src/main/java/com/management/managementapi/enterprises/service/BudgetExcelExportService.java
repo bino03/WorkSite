@@ -78,15 +78,18 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -757,18 +760,20 @@ public class BudgetExcelExportService {
                                        List<InvoicePaymentSummaryDTO> payments, boolean creditNote,
                                        Map<UUID, ConstructionInvoice> byId) {
         List<String> parts = new ArrayList<>();
+        // As frases que o utilizador mandou copiar para as notas da fatura não se repetem.
+        Set<String> generated = new HashSet<>();
         for (InvoicePaymentSummaryDTO payment : payments) {
-            String when = payment.paidOn() == null ? "?" : NOTE_DATE.format(payment.paidOn());
-            String reference = isBlank(payment.reference()) ? "" : " (" + payment.reference().trim() + ")";
-            String method = methodLabel(payment.method()).toLowerCase(Locale.ROOT);
+            String sentence = paidSentence(payment.paidOn(), payment.method(), payment.paymentAmount(),
+                    payment.alsoCovers(), payment.reference());
+            generated.add(sentence);
             if (status == PaymentStatus.PARTIAL) {
+                String when = payment.paidOn() == null ? "?" : NOTE_DATE.format(payment.paidOn());
+                String reference = isBlank(payment.reference()) ? "" : " (" + payment.reference().trim() + ")";
+                String method = methodLabel(payment.method()).toLowerCase(Locale.ROOT);
                 parts.add("Pago parcialmente " + money(payment.amountOnThisInvoice()) + " por " + method
                         + " em " + when + reference);
-            } else if (payment.alsoCovers() != null && !payment.alsoCovers().isEmpty()) {
-                parts.add("Pago por " + method + " em " + when + ", " + money(payment.paymentAmount())
-                        + " junto com " + String.join(", ", payment.alsoCovers()) + reference);
             } else {
-                parts.add("Pago por " + method + " em " + when + reference);
+                parts.add(sentence);
             }
             if (!isBlank(payment.notes())) {
                 parts.add(payment.notes().trim());
@@ -779,10 +784,46 @@ public class BudgetExcelExportService {
                     : byId.get(invoice.getRelatedInvoiceId());
             parts.add("Nota de crédito da fatura " + (origin == null ? "(fora desta obra)" : describe(origin)));
         }
-        if (!isBlank(invoice.getNotes())) {
-            parts.add(invoice.getNotes().trim());
+        String notes = withoutSentences(invoice.getNotes(), generated);
+        if (notes != null) {
+            parts.add(notes);
         }
         return parts.isEmpty() ? null : String.join(NOTE_SEPARATOR, parts);
+    }
+
+    /**
+     * A frase de um pagamento, igual na coluna Observações do Excel e nas notas da
+     * fatura (quando o utilizador a manda gravar). O importador lê este formato.
+     */
+    static String paidSentence(LocalDate paidOn, String method, BigDecimal movement,
+                               List<String> alsoCovers, String reference) {
+        String when = paidOn == null ? "?" : NOTE_DATE.format(paidOn);
+        String suffix = isBlank(reference) ? "" : " (" + reference.trim() + ")";
+        String sentence = "Pago por " + methodLabel(method).toLowerCase(Locale.ROOT) + " em " + when;
+        if (alsoCovers != null && !alsoCovers.isEmpty()) {
+            sentence += ", " + money(movement) + " junto com " + String.join(", ", alsoCovers);
+        }
+        return sentence + suffix;
+    }
+
+    /** As notas com a frase no fim; iguais se ela já lá estiver. */
+    static String withSentence(String notes, String sentence) {
+        if (isBlank(notes)) {
+            return sentence;
+        }
+        boolean present = Arrays.asList(notes.trim().split(Pattern.quote(NOTE_SEPARATOR))).contains(sentence);
+        return present ? notes : notes.trim() + NOTE_SEPARATOR + sentence;
+    }
+
+    /** As notas sem essas frases; {@code null} se não sobrar nada. */
+    static String withoutSentences(String notes, Set<String> sentences) {
+        if (isBlank(notes)) {
+            return null;
+        }
+        String left = Arrays.stream(notes.trim().split(Pattern.quote(NOTE_SEPARATOR)))
+                .filter(part -> !sentences.contains(part.trim()))
+                .collect(Collectors.joining(NOTE_SEPARATOR));
+        return left.isBlank() ? null : left;
     }
 
     /**

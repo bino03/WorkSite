@@ -102,6 +102,21 @@ public class PaymentController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Escreve o pagamento nas notas de cada fatura que ele cobre. */
+    @PostMapping("/construction-invoices/payments/{paymentId}/notes")
+    @PreAuthorize("hasAnyRole('ADMIN','ACCOUNTANT')")
+    public ResponseEntity<PaymentResponseDTO> writeToNotes(@PathVariable UUID paymentId,
+                                                           HttpServletRequest request) {
+        PaymentResponseDTO payment = paymentService.writeToNotes(paymentId);
+
+        authContext.currentProfileId().ifPresent(uid ->
+                activityLogger.logEdit(uid, authContext.currentUserName().orElse("unknown"),
+                        EntityType.PAYMENT, payment.id(), paymentLabel(payment),
+                        Map.of("notes", "written"), request));
+
+        return ResponseEntity.ok(payment);
+    }
+
     /**
      * Anexa a prova a um pagamento já registado, ou substitui a que tinha. Num
      * pagamento agregado vale para todas as faturas que ele cobre. O ficheiro que

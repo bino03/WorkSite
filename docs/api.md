@@ -447,6 +447,7 @@ de entrada.
 | POST | `/construction-invoices/{id}/payments` | `ADMIN`, `ACCOUNTANT` — marca **uma** fatura como paga (multipart: `payment` JSON + `proof` opcional); `201` |
 | POST | `/construction-invoices/payments` | `ADMIN`, `ACCOUNTANT` — pagamento **agregado** de N faturas (multipart: `payment` JSON com `invoiceIds[]` + `proof` opcional); `201` se bater, `200` (nada gravado) se o valor não bater |
 | DELETE | `/construction-invoices/payments/{paymentId}` | `ADMIN`, `ACCOUNTANT` — anula um pagamento, repõe as faturas; `204`. Um pagamento da folha de caixa (`fromCashSheet`) recusa com `CASH_011` |
+| POST | `/construction-invoices/payments/{paymentId}/notes` | `ADMIN`, `ACCOUNTANT` — escreve o pagamento nas notas de cada fatura que ele cobre; `200` |
 | PUT | `/construction-invoices/payments/{paymentId}/proof` | `ADMIN`, `ACCOUNTANT` — multipart `proof`: anexa ou substitui a prova de um pagamento já registado; `200` |
 | DELETE | `/construction-invoices/payments/{paymentId}/proof` | `ADMIN`, `ACCOUNTANT` — deixa o pagamento sem prova (idempotente); `200` |
 | GET | `/construction-invoices/{id}/credit-notes/split-preview?amount=` | `ADMIN` — proposta de repartição negativa de uma NC sobre esta fatura, na proporção das despesas dela; nada gravado |
@@ -847,6 +848,7 @@ caso raro (N faturas, 1 transferência) serem o **mesmo modelo**. Tudo `ADMIN`, 
 | POST | `/construction-invoices/{id}/payments` | multipart `payment` (JSON) + `proof` opcional. `paidOn`, `method`, `amount?` (por omissão o que falta liquidar), `reference?`, `notes?`. `201` → `PaymentResponseDTO` |
 | POST | `/construction-invoices/payments` | agregado. `payment` JSON com `invoiceIds[]` + `amount` do movimento + `proof` opcional. `201` `AggregatePaymentResultDTO` com `created=true` se o valor bater com a soma; `200` `created=false` + `leftOut[]` se for **menor** |
 | DELETE | `/construction-invoices/payments/{paymentId}` | anula: apaga as ligações e o movimento, as faturas voltam a `UNPAID`/`PARTIAL`. Fica em `activity_log`. `204`. Pagamento da folha de caixa → `CASH_011` (desassocia-se na folha) |
+| POST | `/construction-invoices/payments/{paymentId}/notes` | sem corpo. Acrescenta às `notes` de cada fatura do movimento a frase das Observações do Excel (`Pago por … em …, X € junto com …`), com ` · ` entre o que já lá estava; repetir não duplica. O Excel não a repete, e anular o pagamento tira-a. O Backoffice pergunta depois de um pagamento de várias faturas. `200` |
 | PUT | `/construction-invoices/payments/{paymentId}/proof` | multipart `proof` (PDF/JPEG/PNG, até 25 MB — `INVOICE_025`, `FILE_008` sem ficheiro): anexa ou **substitui** a prova. Devolve o pagamento. `200` |
 | DELETE | `/construction-invoices/payments/{paymentId}/proof` | tira a prova; sem prova já, não faz nada. `200` |
 
